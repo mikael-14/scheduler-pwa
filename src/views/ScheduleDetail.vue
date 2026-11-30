@@ -17,18 +17,28 @@
         <p v-if="schedule.offline" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
           {{ t('offline.scheduleSaved') }}
         </p>
-        <header class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+        <header>
+          <div class="flex items-center justify-between gap-3">
+            <p class="min-w-0 text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
               {{ schedule.schedule_type?.name ?? t('calendar.scheduledEvent') }}
             </p>
-            <h1 class="mt-1 text-xl font-bold text-slate-900 dark:text-white">{{ period }}</h1>
+            <StatusBadge :status="schedule.status" class="shrink-0" />
           </div>
-          <StatusBadge :status="schedule.status" />
+          <!-- editing: the date or the Edit button, always on one row (a long date wraps inside its
+               own space); once it started, only its description (the same page with the rest locked) -->
+          <div class="mt-1 flex items-center justify-between gap-3">
+            <h1 class="min-w-0 text-xl font-bold text-slate-900 dark:text-white">
+              <button v-if="online && canEdit" type="button" @click="edit" :title="editLabel"
+                class="-ml-1 rounded-lg px-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800">{{ period }}</button>
+              <template v-else>{{ period }}</template>
+            </h1>
+            <button v-if="online && canEdit" type="button" @click="edit" :aria-label="editLabel" :title="editLabel"
+              :class="[SMALL_BUTTON, OUTLINE_BUTTON, 'shrink-0 whitespace-nowrap']">
+              <PencilSquareIcon class="h-4 w-4" aria-hidden="true" />
+              {{ t('schedule.edit') }}
+            </button>
+          </div>
         </header>
-        <p v-if="iCancelled" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
-          {{ t('schedule.youCancelled') }}
-        </p>
         <!-- waiting for someone who may go alone (an Experiente): for everyone; who can go is asked to join -->
         <div v-if="schedule.needs_independent" class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
           <ExclamationTriangleIcon class="mt-0.5 h-4 w-4 shrink-0" />
@@ -50,11 +60,25 @@
         </div>
 
         <dl class="grid gap-4 sm:grid-cols-2">
-          <div>
+          <div class="sm:col-span-2">
             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('schedule.owner') }}</dt>
             <dd class="mt-1 flex items-center gap-2 text-sm text-slate-900 dark:text-white">
               <UserAvatar v-if="schedule.user" :name="schedule.user.name" :src="schedule.user.avatar_url" />
-              {{ schedule.user?.name ?? '—' }}
+              <!-- a long name wraps in its own space: the button stays on the row -->
+              <span class="min-w-0 flex-1 break-words">{{ schedule.user?.name ?? '—' }}</span>
+              <!-- about the whole schedule: cancel it (before the start), or the owner did not come (after) -->
+              <span v-if="online && (schedule.can.cancel || schedule.can.not_shown)" class="flex shrink-0 gap-2 whitespace-nowrap">
+                <button v-if="schedule.can.not_shown" type="button" @click="notShown"
+                  :class="[SMALL_BUTTON, 'font-medium border border-info-300 text-info-700 hover:bg-info-50 dark:border-info-800 dark:text-info-400 dark:hover:bg-info-950']">
+                  <EyeSlashIcon class="h-4 w-4" aria-hidden="true" />
+                  {{ t('schedule.markNotShown') }}
+                </button>
+                <button v-if="schedule.can.cancel" type="button" @click="cancel"
+                  :class="[SMALL_BUTTON, 'font-medium', ACTION_BUTTON.cancel]">
+                  <MinusCircleIcon class="h-4 w-4" aria-hidden="true" />
+                  {{ t('schedule.cancelSchedule') }}
+                </button>
+              </span>
             </dd>
           </div>
           <div>
@@ -71,8 +95,26 @@
                   class="-mr-1 rounded-full p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-800 dark:hover:bg-slate-700 dark:hover:text-white">
                   <EyeSlashIcon class="h-3.5 w-3.5" />
                 </button>
+                <!-- my own chip: cancel my attendance -->
+                <button v-if="schedule.can.leave && online && participant.user_id === authStore.user?.id" type="button" @click="leave"
+                  :aria-label="t('schedule.leave')" :title="t('schedule.leave')"
+                  class="-mr-1 rounded-full p-0.5 text-slate-500 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-500/20 dark:hover:text-red-300">
+                  <XMarkIcon class="h-3.5 w-3.5" />
+                </button>
               </span>
-              <span v-if="!schedule.schedule_users.length" class="text-sm text-slate-500">—</span>
+              <!-- taking part: a chip at the end of the list, where I will appear -->
+              <button v-if="schedule.can.join && online" type="button" @click="join"
+                :class="[SMALL_BUTTON, 'font-semibold bg-primary-600 text-white shadow-sm hover:bg-primary-500']">
+                <UserPlusIcon class="h-4 w-4" aria-hidden="true" />
+                {{ iCancelled ? t('schedule.joinAgain') : t('schedule.join') }}
+              </button>
+              <!-- may leave but not listed (should not happen): still a way out -->
+              <button v-else-if="schedule.can.leave && online && !amListed" type="button" @click="leave"
+                :class="[SMALL_BUTTON, OUTLINE_BUTTON]">
+                <UserMinusIcon class="h-4 w-4" aria-hidden="true" />
+                {{ t('schedule.leave') }}
+              </button>
+              <span v-if="!schedule.schedule_users.length && !(schedule.can.join && online)" class="text-sm text-slate-500">—</span>
             </dd>
           </div>
           <!-- who cancelled their attendance: shown, greyed out, never counted -->
@@ -98,47 +140,25 @@
           </div>
         </dl>
 
-        <ApprovalProblem v-if="schedule.can.approve" :problem="schedule.approval_problem" />
-
-        <!-- only the actions the API says this user may do -->
-        <div v-if="hasActions" class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-5 dark:border-slate-800">
-          <button v-if="schedule.can.not_shown" type="button" @click="notShown"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-info-300 px-3 py-2 text-sm font-medium text-info-700 hover:bg-info-50 dark:border-info-800 dark:text-info-400 dark:hover:bg-info-950">
-            <EyeSlashIcon class="h-4 w-4" aria-hidden="true" />
-            {{ t('schedule.markNotShown') }}
-          </button>
-          <!-- cancel / reject / approve: the admin panel's status colours and icons (utils/statusStyle) -->
-          <button v-if="schedule.can.cancel" type="button" @click="cancel"
-            :class="['inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium', ACTION_BUTTON.cancel]">
-            <MinusCircleIcon class="h-4 w-4" aria-hidden="true" />
-            {{ t('schedule.cancelSchedule') }}
-          </button>
-          <button v-if="schedule.can.leave" type="button" @click="leave"
-            class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-            {{ t('schedule.leave') }}
-          </button>
-          <button v-if="schedule.can.join" type="button" @click="join"
-            class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-500">
-            {{ iCancelled ? t('schedule.joinAgain') : t('schedule.join') }}
-          </button>
-          <!-- once it started, only its description: the same page with the rest locked -->
-          <button v-if="schedule.can.update || schedule.can.update_description" type="button" @click="router.push({ name: 'ScheduleEdit', params: { id: schedule.id } })"
-            class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-            {{ schedule.can.update ? t('schedule.edit') : t('schedule.editDescription') }}
-          </button>
-          <template v-if="schedule.can.approve">
+        <!-- approvers: why it cannot be approved yet, right above the buttons it explains; reject /
+             approve in two halves, the admin panel's status colours and icons (utils/statusStyle).
+             The other actions sit where they belong: Edit by the date, Join in the participants,
+             Cancel / did not show by the owner. Every action needs the server. -->
+        <div v-if="schedule.can.approve" class="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <ApprovalProblem :problem="schedule.approval_problem" />
+          <div v-if="online" class="grid grid-cols-2 gap-2">
             <button type="button" @click="decide('reject')"
-              :class="['inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold', ACTION_BUTTON.reject]">
+              :class="[SMALL_BUTTON, 'justify-center font-semibold', ACTION_BUTTON.reject]">
               <XCircleIcon class="h-4 w-4" aria-hidden="true" />
               {{ t('approvals.reject') }}
             </button>
             <button type="button" @click="decide('approve')" :disabled="!!schedule.approval_problem"
               :title="schedule.approval_problem ?? undefined"
-              :class="['inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50', ACTION_BUTTON.approve]">
+              :class="[SMALL_BUTTON, 'justify-center font-semibold disabled:opacity-50', ACTION_BUTTON.approve]">
               <CheckCircleIcon class="h-4 w-4" aria-hidden="true" />
               {{ t('approvals.approve') }}
             </button>
-          </template>
+          </div>
         </div>
       </div>
     </article>
@@ -148,7 +168,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CheckCircleIcon, ChevronLeftIcon, ClockIcon, ExclamationTriangleIcon, EyeSlashIcon, MinusCircleIcon, XCircleIcon } from '@heroicons/vue/20/solid'
+import { CheckCircleIcon, ChevronLeftIcon, ClockIcon, ExclamationTriangleIcon, EyeSlashIcon, MinusCircleIcon, PencilSquareIcon, UserMinusIcon, UserPlusIcon, XCircleIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 import { slotPeople } from '../utils/slots'
 import { ACTION_BUTTON } from '../utils/statusStyle'
 import { t } from '../i18n'
@@ -177,11 +197,14 @@ const period = computed(() => schedule.value
   ? formatPeriod(schedule.value.start, schedule.value.end, schedule.value.all_day, t('approvals.allDay'))
   : '')
 // every action needs the server: none on the saved copy, none without a connection
-const hasActions = computed(() => {
-  const can = schedule.value?.can
-  if (!can || !online.value) return false
-  return can.update || can.update_description || can.cancel || can.not_shown || can.approve || can.join || can.leave
-})
+const canEdit = computed(() => !!(schedule.value?.can.update || schedule.value?.can.update_description))
+const editLabel = computed(() => (schedule.value?.can.update ? t('schedule.edit') : t('schedule.editDescription')))
+const edit = () => router.push({ name: 'ScheduleEdit', params: { id: schedule.value!.id } })
+// my chip is in the participants list (it carries the leave ✕)
+const amListed = computed(() => !!schedule.value?.schedule_users.some(p => p.user_id === authStore.user?.id))
+// compact buttons: as wide as their label
+const SMALL_BUTTON = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm'
+const OUTLINE_BUTTON = 'font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
 const online = computed(() => !schedule.value?.offline && connection.status !== 'offline')
 // the signed-in user cancelled their attendance (they can join again before it starts)
 const authStore = useAuthStore()
