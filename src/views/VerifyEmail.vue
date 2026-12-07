@@ -11,7 +11,7 @@
         </p>
 
         <template v-else-if="state === 'done'">
-          <p class="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+          <p class="rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-800 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-300">
             {{ t('verify.done') }}
           </p>
           <button type="button" :class="primaryButton" @click="continueOn">
@@ -20,7 +20,7 @@
         </template>
 
         <template v-else>
-          <p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+          <p class="rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-800 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-300">
             {{ linkError }}
           </p>
           <button type="button" :class="primaryButton" @click="afterBadLink">

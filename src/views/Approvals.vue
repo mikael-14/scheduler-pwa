@@ -12,7 +12,7 @@
     </div>
 
     <p v-if="loading && total === 0" class="text-sm text-slate-500">{{ t('approvals.loading') }}</p>
-    <p v-else-if="error" class="text-sm text-red-600">{{ error }}</p>
+    <p v-else-if="error" class="text-sm text-danger-600">{{ error }}</p>
     <p v-else-if="total === 0"
       class="page-card border-dashed border-slate-300 px-4 py-8 text-center sm:p-8 text-sm text-slate-500 dark:border-slate-700">
       {{ t('approvals.empty') }}

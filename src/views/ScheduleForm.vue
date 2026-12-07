@@ -11,7 +11,7 @@
 
     <p v-if="loading" class="text-sm text-slate-500">{{ t('schedule.loading') }}</p>
     <p v-else-if="loadError"
-      class="page-card border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+      class="page-card border-danger-200 bg-danger-50 p-4 text-sm text-danger-700 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-300">
       {{ loadError }}
     </p>
     <p v-else-if="options && !bookableTypes.length"
@@ -61,7 +61,7 @@
         <legend class="text-sm font-medium text-slate-700 dark:text-slate-300">{{ t('slots.pick') }}</legend>
         <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ t('slots.pickHelp') }}</p>
         <p v-if="slotsLoading" class="mt-3 text-sm text-slate-500">{{ t('slots.loading') }}</p>
-        <p v-else-if="slotsError" class="mt-3 text-sm text-red-600 dark:text-red-400">{{ slotsError }}</p>
+        <p v-else-if="slotsError" class="mt-3 text-sm text-danger-600 dark:text-danger-400">{{ slotsError }}</p>
         <p v-else-if="!slots.length"
           class="mt-3 rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700">
           {{ t('slots.none') }}

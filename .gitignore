@@ -9,3 +9,4 @@ dev-dist/
 src/**/*.js
 src/**/*.js.map
 *.bak
+icon-backup-green/*

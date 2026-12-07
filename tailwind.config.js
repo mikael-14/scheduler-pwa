@@ -13,18 +13,18 @@ export default {
         // Filament's standard color naming schema
         // as the admin panel (Filament's defaults): danger red, success green, warning amber, info blue
         danger: colors.red,
-        primary: {
-          50: 'oklch(0.979 0.021 166.113 / <alpha-value>)',
-          100: 'oklch(0.95 0.052 163.051 / <alpha-value>)',
-          200: 'oklch(0.905 0.093 164.15 / <alpha-value>)',
-          300: 'oklch(0.845 0.143 164.978 / <alpha-value>)',
-          400: 'oklch(0.765 0.177 163.223 / <alpha-value>)',
-          500: 'oklch(0.696 0.17 162.48 / <alpha-value>)',
-          600: 'oklch(0.596 0.145 163.225 / <alpha-value>)',
-          700: 'oklch(0.508 0.118 165.612 / <alpha-value>)',
-          800: 'oklch(0.432 0.095 166.913 / <alpha-value>)',
-          900: 'oklch(0.378 0.077 168.94 / <alpha-value>)',
-          950: 'oklch(0.262 0.051 172.552 / <alpha-value>)'
+        primary: { // Filament Color::Fuchsia (matches admin panel)
+          50: 'oklch(0.977 0.017 320.058 / <alpha-value>)',
+          100: 'oklch(0.952 0.037 318.852 / <alpha-value>)',
+          200: 'oklch(0.903 0.076 319.62 / <alpha-value>)',
+          300: 'oklch(0.833 0.145 321.434 / <alpha-value>)',
+          400: 'oklch(0.74 0.238 322.16 / <alpha-value>)',
+          500: 'oklch(0.667 0.295 322.15 / <alpha-value>)',
+          600: 'oklch(0.591 0.293 322.896 / <alpha-value>)',
+          700: 'oklch(0.518 0.253 323.949 / <alpha-value>)',
+          800: 'oklch(0.452 0.211 324.591 / <alpha-value>)',
+          900: 'oklch(0.401 0.17 325.612 / <alpha-value>)',
+          950: 'oklch(0.293 0.136 325.661 / <alpha-value>)'
         },
         success: colors.green,
         warning: colors.amber,

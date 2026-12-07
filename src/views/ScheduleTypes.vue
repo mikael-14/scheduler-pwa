@@ -20,7 +20,7 @@
     </div>
 
     <p v-if="loading && !types.length" class="text-sm text-slate-500">{{ t('approvals.loading') }}</p>
-    <p v-else-if="error" class="text-sm text-red-600">{{ error }}</p>
+    <p v-else-if="error" class="text-sm text-danger-600">{{ error }}</p>
     <p v-else-if="!types.length"
       class="page-card border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 sm:p-8 dark:border-slate-700">
       {{ t('scheduleTypes.empty') }}
@@ -54,7 +54,7 @@
         <div v-if="canEdit(type) || canDeleteAtAll" class="mt-3 flex justify-end gap-2">
           <button v-if="canDeleteAtAll" type="button" @click="remove(type)" :disabled="offline || !type.can.delete"
             :title="deleteTitle(type)"
-            class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950">
+            class="rounded-lg border border-danger-200 px-3 py-1.5 text-sm font-medium text-danger-700 transition hover:bg-danger-50 disabled:opacity-50 dark:border-danger-900 dark:text-danger-400 dark:hover:bg-danger-950">
             {{ t('scheduleTypes.delete') }}
           </button>
           <router-link v-if="canEdit(type)" :to="{ name: 'ScheduleTypeEdit', params: { id: type.id } }"
@@ -107,7 +107,7 @@
                 </router-link>
                 <button v-if="canDeleteAtAll" type="button" @click="remove(type)" :disabled="offline || !type.can.delete"
                   :aria-label="`${t('scheduleTypes.delete')} ${type.name}`" :title="deleteTitle(type)"
-                  class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950">
+                  class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-danger-600 hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-danger-400 dark:hover:bg-danger-950">
                   <TrashIcon class="h-4 w-4" />
                 </button>
               </div>
@@ -164,7 +164,7 @@ onMounted(load)
 const statusClass = (type: ScheduleType) => [
   'rounded-full px-2 py-0.5 text-[11px] font-semibold',
   type.status
-    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+    ? 'bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300'
     : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
 ]
 

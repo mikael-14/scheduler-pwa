@@ -50,7 +50,7 @@
     </p>
 
     <p v-if="loading" class="text-sm text-slate-500">{{ t('notifications.loading') }}</p>
-    <p v-else-if="error" class="text-sm text-red-600">{{ error }}</p>
+    <p v-else-if="error" class="text-sm text-danger-600">{{ error }}</p>
     <p v-else-if="visible.length === 0" class="page-card border-dashed border-slate-300 px-4 py-8 text-center sm:p-8 text-sm text-slate-500 dark:border-slate-700">
       {{ filter === 'unread' ? t('notifications.noneUnread') : t('notifications.empty') }}
     </p>
@@ -107,7 +107,7 @@
         <button v-else type="button" @click="loadMore"
           :class="['w-full rounded-xl border px-4 py-3 text-sm font-medium transition sm:w-auto sm:py-2',
             moreFailed
-              ? 'border-red-200 text-red-700 hover:bg-red-50 dark:border-red-500/30 dark:text-red-300 dark:hover:bg-red-500/10'
+              ? 'border-danger-200 text-danger-700 hover:bg-danger-50 dark:border-danger-500/30 dark:text-danger-300 dark:hover:bg-danger-500/10'
               : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800']">
           {{ moreFailed ? t('notifications.loadMoreFailed') : t('notifications.loadMore') }}
         </button>
@@ -205,14 +205,14 @@ const kindLabel = (item: AppNotification) => {
 }
 
 const toneClass = (item: AppNotification) => ({
-  success: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  danger: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+  success: 'bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300',
+  danger: 'bg-danger-100 text-danger-700 dark:bg-danger-500/15 dark:text-danger-300',
   warning: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
 }[item.status] ?? 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300')
 
 /** The day links in the colour of the summary: red when urgent, amber when looking ahead. */
 const linkClass = (item: AppNotification) => item.status === 'danger'
-  ? 'border-red-200 text-red-700 hover:bg-red-50 dark:border-red-500/30 dark:text-red-300 dark:hover:bg-red-500/10'
+  ? 'border-danger-200 text-danger-700 hover:bg-danger-50 dark:border-danger-500/30 dark:text-danger-300 dark:hover:bg-danger-500/10'
   : 'border-amber-200 text-amber-800 hover:bg-amber-50 dark:border-amber-500/30 dark:text-amber-300 dark:hover:bg-amber-500/10'
 
 /** The first page of the current tab. */

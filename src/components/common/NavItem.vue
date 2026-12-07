@@ -10,7 +10,7 @@
   >
     <component :is="resolvedIcon" class="h-5 w-5" :class="isActive ? 'text-primary-600 dark:text-primary-400' : ''" />
     <slot />
-    <span v-if="badge" class="ml-auto min-w-[1.25rem] rounded-full bg-red-500 px-1.5 text-center text-xs font-semibold leading-5 text-white">
+    <span v-if="badge" class="ml-auto min-w-[1.25rem] rounded-full bg-danger-500 px-1.5 text-center text-xs font-semibold leading-5 text-white">
       {{ badge > 99 ? '99+' : badge }}
     </span>
   </router-link>

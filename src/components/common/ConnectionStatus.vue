@@ -54,9 +54,9 @@ onMounted(() => (ticker = setInterval(() => (now.value = Date.now()), 30_000)))
 onUnmounted(() => clearInterval(ticker))
 
 const dotClass = computed(() => ({
-  online: 'bg-emerald-500',
+  online: 'bg-primary-500',
   unreachable: 'bg-amber-500',
-  offline: 'bg-red-500',
+  offline: 'bg-danger-500',
 }[connection.status]))
 
 const statusLabel = computed(() => t(`connectionStatus.${connection.status}`))

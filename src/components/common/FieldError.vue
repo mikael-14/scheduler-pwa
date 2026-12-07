@@ -1,5 +1,5 @@
 <template>
-  <span v-if="errors?.length" class="mt-1 block text-xs font-normal text-red-600 dark:text-red-400" role="alert">
+  <span v-if="errors?.length" class="mt-1 block text-xs font-normal text-danger-600 dark:text-danger-400" role="alert">
     <span v-for="message in errors" :key="message" class="block">{{ message }}</span>
   </span>
 </template>

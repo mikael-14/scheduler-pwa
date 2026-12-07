@@ -49,7 +49,7 @@
           <!-- push needs this device to agree: say where it stands -->
           <div v-if="pushStatus" class="mt-2 flex items-start gap-2 rounded-lg px-3 py-2 text-xs"
             :class="pushStatus === 'active'
-              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
+              ? 'bg-primary-50 text-primary-700 dark:bg-primary-500/10 dark:text-primary-400'
               : pushStatus === 'pending'
                 ? 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400'
                 : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'">
@@ -106,6 +106,8 @@
         </div>
       </div>
       </fieldset>
+
+      <PhoneCalendarCard />
 
       <!-- Agenda views: kept on this device only (see utils/calendarViews) -->
       <div class="page-card border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -226,6 +228,7 @@ import InstallButton from '../components/common/InstallButton.vue'
 import { offlineStatus, syncOfflineData, type OfflineStatus } from '../utils/offlineSync'
 import { useConnectionStore } from '../stores/connection'
 import OfflineNotice from '../components/common/OfflineNotice.vue'
+import PhoneCalendarCard from '../components/PhoneCalendarCard.vue'
 import { useDialogStore } from '../stores/dialog'
 import { showUnblockHelp } from '../utils/pushHelp'
 import { CALENDAR_VIEWS, calendarViewSettings, saveCalendarViewSettings, type CalendarView } from '../utils/calendarViews'

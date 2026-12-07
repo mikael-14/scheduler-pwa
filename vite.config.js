@@ -62,7 +62,7 @@ export default defineConfig(({ mode }) => ({
         lang: 'pt',
         start_url: '/',
         scope: '/',
-        theme_color: '#059669',
+        theme_color: '#c026d3',
         background_color: '#f8fafc',
         display: 'standalone',
         orientation: 'portrait',

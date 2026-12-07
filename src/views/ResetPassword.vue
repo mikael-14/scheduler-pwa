@@ -4,10 +4,10 @@
     <template #subheading>{{ email }}</template>
 
     <div class="page-card mt-8 border-slate-200 bg-white px-4 py-8 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-      <p v-if="!token || !email" class="text-sm text-red-600 dark:text-red-400">{{ t('reset.badLink') }}</p>
+      <p v-if="!token || !email" class="text-sm text-danger-600 dark:text-danger-400">{{ t('reset.badLink') }}</p>
 
       <form v-else class="space-y-6" @submit.prevent="submit">
-        <p v-if="linkError" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+        <p v-if="linkError" class="rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-800 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-300">
           {{ linkError }}
           <router-link :to="{ name: 'ForgotPassword', query: { email } }" class="mt-1 block font-medium underline">
             {{ t('reset.askNewLink') }}

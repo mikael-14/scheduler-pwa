@@ -45,14 +45,14 @@ const icons = {
 
 const iconColors: Record<ToastType, string> = {
   success: 'text-green-500',
-  error: 'text-red-500',
+  error: 'text-danger-500',
   warning: 'text-amber-500',
   info: 'text-blue-500'
 }
 
 const accents: Record<ToastType, string> = {
   success: 'border-green-500',
-  error: 'border-red-500',
+  error: 'border-danger-500',
   warning: 'border-amber-500',
   info: 'border-blue-500'
 }

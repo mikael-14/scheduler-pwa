@@ -73,7 +73,7 @@ const tones = {
   info: { icon: InformationCircleIcon, badge: 'bg-blue-100 dark:bg-blue-500/20', iconColor: 'text-blue-600 dark:text-blue-400', button: 'bg-primary-600 hover:bg-primary-500 focus:ring-primary-500' },
   success: { icon: CheckCircleIcon, badge: 'bg-green-100 dark:bg-green-500/20', iconColor: 'text-green-600 dark:text-green-400', button: 'bg-primary-600 hover:bg-primary-500 focus:ring-primary-500' },
   warning: { icon: ExclamationTriangleIcon, badge: 'bg-amber-100 dark:bg-amber-500/20', iconColor: 'text-amber-600 dark:text-amber-400', button: 'bg-amber-600 hover:bg-amber-500 focus:ring-amber-500' },
-  danger: { icon: ExclamationTriangleIcon, badge: 'bg-red-100 dark:bg-red-500/20', iconColor: 'text-red-600 dark:text-red-400', button: 'bg-red-600 hover:bg-red-500 focus:ring-red-500' },
+  danger: { icon: ExclamationTriangleIcon, badge: 'bg-danger-100 dark:bg-danger-500/20', iconColor: 'text-danger-600 dark:text-danger-400', button: 'bg-danger-600 hover:bg-danger-500 focus:ring-danger-500' },
 }
 
 // Focus the text field, or the main button, so typing / Enter / Esc work at once

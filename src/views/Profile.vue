@@ -10,7 +10,7 @@
     <!-- sign out of this device: on phones the side menu holding it is hidden behind the hamburger -->
     <div class="flex justify-center border-t border-slate-200 pt-8 dark:border-slate-800 sm:justify-end">
       <button type="button" @click="authStore.logout(router)" :disabled="authStore.loggingOut"
-        class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950 sm:w-auto">
+        class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-danger-200 px-4 py-2 text-sm font-semibold text-danger-700 hover:bg-danger-50 disabled:opacity-50 dark:border-danger-900 dark:text-danger-400 dark:hover:bg-danger-950 sm:w-auto">
         <ArrowPathIcon v-if="authStore.loggingOut" class="h-4 w-4 animate-spin" />
         <ArrowRightOnRectangleIcon v-else class="h-4 w-4" />
         {{ t('nav.logout') }}
@@ -43,7 +43,7 @@
                 <h4 class="text-sm font-medium text-slate-900 dark:text-white">{{ t('profile.photo') }}</h4>
                 <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('profile.photoHelp') }}</p>
                 <button v-if="user?.avatar_url" type="button" @click="removeAvatar" :disabled="avatarBusy"
-                  class="mt-1 text-xs font-medium text-red-600 hover:text-red-500 disabled:opacity-50 dark:text-red-400">
+                  class="mt-1 text-xs font-medium text-danger-600 hover:text-danger-500 disabled:opacity-50 dark:text-danger-400">
                   {{ t('profile.removePhoto') }}
                 </button>
               </div>
@@ -139,7 +139,7 @@
             <li v-for="provider in PROVIDERS" :key="provider.id" class="flex items-center justify-between text-sm">
               <span class="text-slate-700 dark:text-slate-300">{{ provider.label }}</span>
               <span v-if="user?.providers?.includes(provider.id)"
-                class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+                class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-800 dark:bg-primary-500/15 dark:text-primary-300">
                 {{ t('profile.linked') }}
               </span>
               <span v-else class="text-xs text-slate-500">{{ t('profile.notLinked') }}</span>
@@ -160,7 +160,7 @@
       <div class="lg:col-span-2">
         <div :class="cardClass">
           <p v-if="devicesLoading && !devices.length" class="text-sm text-slate-500">{{ t('schedule.loading') }}</p>
-          <p v-else-if="devicesError" class="text-sm text-red-600 dark:text-red-400">{{ devicesError }}</p>
+          <p v-else-if="devicesError" class="text-sm text-danger-600 dark:text-danger-400">{{ devicesError }}</p>
           <ul v-else class="divide-y divide-slate-100 dark:divide-slate-800">
             <li v-for="device in devices" :key="device.id" class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
               <div class="flex min-w-0 items-center gap-3">
@@ -176,14 +176,14 @@
                 </div>
               </div>
               <button v-if="!device.current" type="button" @click="revoke(device)"
-                class="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10">
+                class="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-danger-600 hover:bg-danger-50 dark:text-danger-400 dark:hover:bg-danger-500/10">
                 {{ t('profile.signOutDevice') }}
               </button>
             </li>
           </ul>
           <div v-if="devices.length > 1" class="mt-4 flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
             <button type="button" @click="revokeOthers"
-              class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950">
+              class="rounded-lg border border-danger-200 px-3 py-1.5 text-sm font-medium text-danger-700 hover:bg-danger-50 dark:border-danger-900 dark:text-danger-400 dark:hover:bg-danger-950">
               {{ t('profile.signOutOthers') }}
             </button>
           </div>

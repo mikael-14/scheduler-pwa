@@ -6,7 +6,7 @@
     </button>
 
     <p v-if="loading" class="text-sm text-slate-500">{{ t('schedule.loading') }}</p>
-    <p v-else-if="error" class="page-card border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+    <p v-else-if="error" class="page-card border-danger-200 bg-danger-50 p-4 text-sm text-danger-700 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-300">
       {{ error }}
     </p>
 
@@ -98,7 +98,7 @@
                 <!-- my own chip: cancel my attendance -->
                 <button v-if="schedule.can.leave && online && participant.user_id === authStore.user?.id" type="button" @click="leave"
                   :aria-label="t('schedule.leave')" :title="t('schedule.leave')"
-                  class="-mr-1 rounded-full p-0.5 text-slate-500 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-500/20 dark:hover:text-red-300">
+                  class="-mr-1 rounded-full p-0.5 text-slate-500 hover:bg-danger-100 hover:text-danger-700 dark:hover:bg-danger-500/20 dark:hover:text-danger-300">
                   <XMarkIcon class="h-3.5 w-3.5" />
                 </button>
               </span>
@@ -139,6 +139,11 @@
             </dd>
           </div>
         </dl>
+
+        <!-- a copy in the phone's calendar: only for what is still planned -->
+        <AddToCalendar v-if="!schedule.offline && (schedule.status === 'pending' || schedule.status === 'approved')"
+          :schedule="schedule" :online="online"
+          class="border-t border-slate-100 pt-4 dark:border-slate-800" />
 
         <!-- approvers: why it cannot be approved yet, right above the buttons it explains; reject /
              approve in two halves, the admin panel's status colours and icons (utils/statusStyle).
@@ -182,6 +187,7 @@ import { useAuthStore } from '../stores/auth'
 import StatusBadge from '../components/common/StatusBadge.vue'
 import ApprovalProblem from '../components/common/ApprovalProblem.vue'
 import UserAvatar from '../components/common/UserAvatar.vue'
+import AddToCalendar from '../components/common/AddToCalendar.vue'
 
 const route = useRoute()
 const router = useRouter()

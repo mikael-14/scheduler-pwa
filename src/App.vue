@@ -127,7 +127,7 @@
         <!-- approvers: their approvals (with what is waiting); everyone else: their profile -->
         <router-link v-if="authStore.canApprove()" to="/approvals" class="flex flex-col items-center gap-1"
           :class="isActive('/approvals') ? 'text-primary-600 dark:text-primary-500' : 'text-slate-500 dark:text-slate-400'">
-          <span class="relative"><CheckBadgeIcon class="h-6 w-6" /><span v-if="badges.pendingApprovals" class="absolute -right-1.5 -top-1 min-w-[1rem] rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{{ badges.pendingApprovals > 9 ? '9+' : badges.pendingApprovals }}</span></span>
+          <span class="relative"><CheckBadgeIcon class="h-6 w-6" /><span v-if="badges.pendingApprovals" class="absolute -right-1.5 -top-1 min-w-[1rem] rounded-full bg-danger-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{{ badges.pendingApprovals > 9 ? '9+' : badges.pendingApprovals }}</span></span>
           <span class="text-[10px] font-medium">{{ t('nav.approvals') }}</span>
         </router-link>
         <router-link v-else to="/profile" class="flex flex-col items-center gap-1"
@@ -137,7 +137,7 @@
         </router-link>
         <router-link to="/notifications" class="flex flex-col items-center gap-1"
           :class="isActive('/notifications') ? 'text-primary-600 dark:text-primary-500' : 'text-slate-500 dark:text-slate-400'">
-          <span class="relative"><BellIcon class="h-6 w-6" /><span v-if="badges.unreadNotifications" class="absolute -right-1.5 -top-1 min-w-[1rem] rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{{ badges.unreadNotifications > 9 ? '9+' : badges.unreadNotifications }}</span></span>
+          <span class="relative"><BellIcon class="h-6 w-6" /><span v-if="badges.unreadNotifications" class="absolute -right-1.5 -top-1 min-w-[1rem] rounded-full bg-danger-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{{ badges.unreadNotifications > 9 ? '9+' : badges.unreadNotifications }}</span></span>
           <span class="text-[10px] font-medium">{{ t('nav.notifications') }}</span>
         </router-link>
         <router-link to="/settings" class="flex flex-col items-center gap-1"

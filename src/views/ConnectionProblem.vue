@@ -10,7 +10,7 @@
       <div class="page-card border-slate-200 bg-white px-4 py-8 shadow-xl dark:border-slate-700 dark:bg-slate-800 sm:px-10">
         <div class="space-y-6 text-center">
           <p class="text-slate-600 dark:text-slate-300">{{ t('connection.body') }}</p>
-          <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400">{{ errorMessage }}</p>
+          <p v-if="errorMessage" class="text-sm text-danger-600 dark:text-danger-400">{{ errorMessage }}</p>
           <button @click="retry" :disabled="checking"
             class="w-full justify-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-500 disabled:opacity-50">
             {{ checking ? t('connection.checking') : t('connection.retry') }}

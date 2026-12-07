@@ -15,7 +15,7 @@
       <div class="flex items-center justify-between">
         <h2 :class="sectionTitle">
           {{ t('dashboard.notifications') }}
-          <span v-if="unread" class="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{{ unread }}</span>
+          <span v-if="unread" class="ml-1 rounded-full bg-danger-500 px-1.5 text-[10px] text-white">{{ unread }}</span>
         </h2>
         <router-link to="/notifications" :class="link">{{ t('dashboard.seeAll') }}</router-link>
       </div>

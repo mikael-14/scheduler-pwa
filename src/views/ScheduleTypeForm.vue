@@ -11,7 +11,7 @@
 
     <p v-if="loading" class="text-sm text-slate-500">{{ t('approvals.loading') }}</p>
     <p v-else-if="loadError"
-      class="page-card border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+      class="page-card border-danger-200 bg-danger-50 p-4 text-sm text-danger-700 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-300">
       {{ loadError }}
     </p>
 
@@ -129,7 +129,7 @@
                 <button type="button" @click="removeSlot(i)" :disabled="slot.taken"
                   :title="slot.taken ? t('scheduleTypes.slotTaken', { people: slot.people }) : t('scheduleTypes.removeSlot')"
                   :aria-label="t('scheduleTypes.removeSlot')"
-                  class="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500 dark:text-slate-400 dark:hover:bg-red-500/10">
+                  class="rounded-md p-1.5 text-slate-500 hover:bg-danger-50 hover:text-danger-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500 dark:text-slate-400 dark:hover:bg-danger-500/10">
                   <TrashIcon class="h-4 w-4" />
                 </button>
               </div>
