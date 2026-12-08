@@ -26,7 +26,34 @@ export interface ScheduleType {
   uses_slots: boolean;
   /** only with a single type (get, create, update), not with the list */
   slots?: ScheduleTypeSlot[];
-  can: { update: boolean; delete: boolean };
+  /** who created it: always one of its managers unless an administrator removed them */
+  created_by: number | null;
+  /** who manages it (approves, edits and is told about its schedules), the creator first */
+  managers: ScheduleTypeManager[];
+  /** the signed-in user manages it (or every type) */
+  managed: boolean;
+  can: { update: boolean; delete: boolean; manage_managers: boolean };
+}
+
+/** A manager of a type. */
+export interface ScheduleTypeManager {
+  id: number;
+  name: string;
+  avatar_url: string | null;
+  is_creator: boolean;
+  /** false: on the list but without a permission to approve, so they neither decide nor are told */
+  decides: boolean;
+  /** the signed-in user may take them off the list (the creator: administrators only) */
+  can_remove: boolean;
+}
+
+/** Someone who can be made a manager (approves schedules and creates types). */
+export interface ManagerCandidate {
+  id: number;
+  name: string;
+  avatar_url: string | null;
+  /** already a manager of the type */
+  manager: boolean;
 }
 
 /** A slot of a type as it is defined: a day and two times in server time ("HH:mm", "00:00" = midnight). */
@@ -94,6 +121,24 @@ export const scheduleTypesApi = {
 
   async update(id: number, input: ScheduleTypeInput, panel = 'admin'): Promise<ScheduleType> {
     const response = await axiosInstance.put(`${base(panel)}/${id}`, input);
+    return response.data.data;
+  },
+
+  /** Who can be added as a manager (for the type's managers with update_schedule_type). */
+  async managerCandidates(id: number, panel = 'admin'): Promise<ManagerCandidate[]> {
+    const response = await axiosInstance.get(`${base(panel)}/${id}/manager-candidates`);
+    return response.data.data;
+  },
+
+  /** Adds a manager at once (not with the form's save); answers with the type. */
+  async addManager(id: number, userId: number, panel = 'admin'): Promise<ScheduleType> {
+    const response = await axiosInstance.post(`${base(panel)}/${id}/managers`, { user_id: userId });
+    return response.data.data;
+  },
+
+  /** Removes a manager at once; the creator only by an administrator (422 otherwise). */
+  async removeManager(id: number, userId: number, panel = 'admin'): Promise<ScheduleType> {
+    const response = await axiosInstance.delete(`${base(panel)}/${id}/managers/${userId}`);
     return response.data.data;
   },
 

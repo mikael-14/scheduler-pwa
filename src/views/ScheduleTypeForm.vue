@@ -177,6 +177,42 @@
         </template>
       </div>
 
+      <!-- who manages the type: changed at once, not with the save button (ScheduleTypeManagers) -->
+      <div class="space-y-3 border-t border-slate-100 pt-5 dark:border-slate-800">
+        <div>
+          <p class="text-sm font-medium text-slate-900 dark:text-white">{{ t('scheduleTypes.managers') }}</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('scheduleTypes.managersHelp') }}</p>
+        </div>
+        <p v-if="!isEdit" class="text-sm text-slate-600 dark:text-slate-300">{{ t('scheduleTypes.managersOnCreate') }}</p>
+        <template v-else>
+          <p v-if="!managers.length" class="text-sm text-slate-500 dark:text-slate-400">{{ t('scheduleTypes.noManagers') }}</p>
+          <ul v-else class="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+            <li v-for="manager in managers" :key="manager.id" class="flex items-center gap-3 px-3 py-2">
+              <UserAvatar :name="manager.name" :src="manager.avatar_url" />
+              <div class="min-w-0 flex-1">
+                <p class="flex flex-wrap items-center gap-1.5 text-sm text-slate-900 dark:text-white">
+                  {{ manager.name }}
+                  <span v-if="manager.is_creator" class="rounded-full bg-primary-100 px-2 py-0.5 text-[11px] font-semibold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">{{ t('scheduleTypes.creator') }}</span>
+                </p>
+                <p v-if="!manager.decides" class="text-xs text-amber-700 dark:text-amber-300">{{ t('scheduleTypes.managerCannotApprove') }}</p>
+              </div>
+              <button v-if="canManageManagers && manager.can_remove" type="button" @click="removeManager(manager)"
+                :disabled="offline || managersBusy" :title="t('scheduleTypes.removeManager')" :aria-label="`${t('scheduleTypes.removeManager')} ${manager.name}`"
+                class="rounded-md p-1.5 text-slate-500 hover:bg-danger-50 hover:text-danger-600 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-danger-500/10">
+                <TrashIcon class="h-4 w-4" />
+              </button>
+            </li>
+          </ul>
+          <div v-if="canManageManagers" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label for="add-manager">{{ t('scheduleTypes.addManager') }}</label>
+            <PersonSelect id="add-manager" v-model="newManager" :people="availableCandidates"
+              :none="{ label: t('scheduleTypes.chooseManager'), name: '?' }"
+              :search-placeholder="t('schedule.searchPeople')" :empty-text="t('scheduleTypes.noCandidates')" />
+            <FieldError :errors="errors.user_id" />
+          </div>
+        </template>
+      </div>
+
       <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 dark:border-slate-800 sm:flex-row sm:justify-end">
         <button type="button" @click="goBack" :disabled="saving"
           class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
@@ -193,17 +229,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronLeftIcon } from '@heroicons/vue/20/solid'
 import { ArrowPathIcon, DocumentDuplicateIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { t } from '../i18n'
-import { scheduleTypesApi, type ScheduleTypeInput, type ScheduleTypeSlot } from '../api/scheduleTypes'
+import { scheduleTypesApi, type ManagerCandidate, type ScheduleType, type ScheduleTypeInput, type ScheduleTypeManager, type ScheduleTypeSlot } from '../api/scheduleTypes'
 import { useConnectionStore } from '../stores/connection'
 import { useToastStore } from '../stores/toast'
 import { apiErrorMessage } from '../utils/apiError'
 import { toApiDateTime, toInputDateTime } from '../utils/datetime'
 import FieldError from '../components/common/FieldError.vue'
+import PersonSelect from '../components/common/PersonSelect.vue'
+import UserAvatar from '../components/common/UserAvatar.vue'
 import { slotPeople } from '../utils/slots'
 
 const route = useRoute()
@@ -249,6 +287,63 @@ interface SlotRow {
 }
 const slots = ref<SlotRow[]>([])
 let nextKey = 1
+
+// who manages the type (edit only): added and removed at once, each a request of its own
+const managers = ref<ScheduleTypeManager[]>([])
+const candidates = ref<ManagerCandidate[]>([])
+const canManageManagers = ref(false)
+const managersBusy = ref(false)
+const newManager = ref<number | null>(null)
+const availableCandidates = computed(() => {
+  const taken = new Set(managers.value.map((manager) => manager.id))
+  return candidates.value.filter((person) => !taken.has(person.id))
+})
+
+function showManagers(type: ScheduleType) {
+  managers.value = type.managers ?? []
+  canManageManagers.value = type.can?.manage_managers ?? false
+}
+
+async function loadCandidates() {
+  if (!canManageManagers.value) return
+  try {
+    candidates.value = await scheduleTypesApi.managerCandidates(Number(route.params.id))
+  } catch {
+    candidates.value = [] // the list stays usable; adding just has nobody to offer
+  }
+}
+
+watch(newManager, async (userId) => {
+  if (userId === null || managersBusy.value) return
+  managersBusy.value = true
+  errors.value = {}
+  try {
+    showManagers(await scheduleTypesApi.addManager(Number(route.params.id), userId))
+    toast.success(t('scheduleTypes.managerAdded'))
+  } catch (e: any) {
+    const serverErrors = e?.response?.data?.errors
+    if (serverErrors && typeof serverErrors === 'object') errors.value = serverErrors
+    toast.error(apiErrorMessage(e, t('scheduleTypes.managersFailed')))
+  } finally {
+    managersBusy.value = false
+    newManager.value = null
+  }
+})
+
+async function removeManager(manager: ScheduleTypeManager) {
+  if (managersBusy.value) return
+  managersBusy.value = true
+  try {
+    showManagers(await scheduleTypesApi.removeManager(Number(route.params.id), manager.id))
+    toast.success(t('scheduleTypes.managerRemoved'))
+    // took themselves off: they no longer change the list
+    if (!canManageManagers.value) candidates.value = []
+  } catch (e) {
+    toast.error(apiErrorMessage(e, t('scheduleTypes.managersFailed')))
+  } finally {
+    managersBusy.value = false
+  }
+}
 
 const toRow = (slot: ScheduleTypeSlot): SlotRow => ({
   key: nextKey++, id: slot.id, day: slot.day, from: slot.from, to: slot.to,
@@ -332,6 +427,8 @@ async function load() {
     })
     slots.value = (type.slots ?? []).map(toRow)
     primary.value = type.primary
+    showManagers(type)
+    void loadCandidates()
   } catch (e) {
     loadError.value = apiErrorMessage(e, t('scheduleTypes.loadFailed'))
   } finally {

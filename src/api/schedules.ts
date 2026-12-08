@@ -92,6 +92,9 @@ export interface ScheduleTypeOption {
   max_time: string | null;
   /** people pick one of its slots (shifts) instead of giving hours (missing from an older API) */
   uses_slots?: boolean;
+  /** the user manages it (or every type): the form's book_for_others / hand_over / past_dates /
+   *  internal_note only hold on these (missing from an older API: every type) */
+  managed?: boolean;
 }
 
 /** A slot (shift) of a type that uses slots (GET /schedules/slots). */
@@ -137,7 +140,8 @@ export interface ScheduleFormOptions {
   types: ScheduleTypeOption[];
   people: { id: number; name: string; avatar_url?: string | null }[];
   statuses: { value: ScheduleStatus; label: string }[];
-  /** all_day: may book whole-day schedules (no hours), on types that allow them */
+  /** all_day: may book whole-day schedules (no hours), on types that allow them.
+   *  book_for_others, hand_over, past_dates and internal_note: only on the types marked `managed` */
   can: { book_for_others: boolean; hand_over?: boolean; past_dates: boolean; internal_note: boolean; all_day: boolean };
   timezone: string;
 }

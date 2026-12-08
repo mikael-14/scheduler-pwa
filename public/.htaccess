@@ -9,6 +9,9 @@ Options -Indexes
     RewriteCond %{HTTPS} !=on
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+    # The install page (linked from the admin start page) is a plain file: /install → install.html
+    RewriteRule ^install/?$ install.html [L]
+
     # App routes (/agenda, /schedules/12...) are served by index.html; real files as they are
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
@@ -30,7 +33,7 @@ Options -Indexes
     Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 
     # Never cache the entry points, so a new version is picked up at once
-    <FilesMatch "^(index\.html|sw\.js|push-sw\.js|registerSW\.js|manifest\.webmanifest|version\.json)$">
+    <FilesMatch "^(index\.html|install\.html|install\.js|sw\.js|push-sw\.js|registerSW\.js|manifest\.webmanifest|version\.json)$">
         Header set Cache-Control "no-cache, no-store, must-revalidate"
     </FilesMatch>
     # Built files have a hash in their name: cache them for a year

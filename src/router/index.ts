@@ -30,7 +30,19 @@ const routes = [
   { path: '/settings', name: 'Settings', component: () => import('../views/Settings.vue'), meta: { requiresAuth: true } },
   { path: '/auth/callback', name: 'SocialCallback', component: () => import('../views/SocialCallback.vue') },
   { path: '/pending-approval', name: 'PendingApproval', component: () => import('../views/PendingApproval.vue'), meta: { requiresAuth: true } },
-  { path: '/connection-problem', name: 'ConnectionProblem', component: () => import('../views/ConnectionProblem.vue'), meta: { requiresAuth: true } }]
+  { path: '/connection-problem', name: 'ConnectionProblem', component: () => import('../views/ConnectionProblem.vue'), meta: { requiresAuth: true } },
+  // the plain install page (public/install.html), for anyone: /install lands here when the server
+  // hands it to the app (dev server); Apache serves install.html directly (.htaccess)
+  {
+    path: '/install',
+    name: 'Install',
+    component: { render: () => null },
+    meta: { public: true },
+    beforeEnter: () => {
+      window.location.replace('/install.html')
+      return false
+    },
+  }]
 
 export default function createRouter(): Router {
   const router = createVueRouter({

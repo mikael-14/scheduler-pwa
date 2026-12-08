@@ -183,7 +183,7 @@
         <button type="button" @click="notesOpen = !notesOpen" :aria-expanded="notesOpen" aria-controls="schedule-notes"
           class="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60">
           <span>
-            {{ options.can.internal_note ? t('schedule.notesStaff') : t('schedule.description') }}
+            {{ seesNote ? t('schedule.notesStaff') : t('schedule.description') }}
             <span v-if="!notesOpen && notesFilled" class="ml-1 text-xs font-normal text-slate-500">· {{ t('schedule.notesFilled') }}</span>
           </span>
           <ChevronDownIcon :class="['h-5 w-5 text-slate-400 transition-transform', notesOpen && 'rotate-180']" />
@@ -198,7 +198,7 @@
 
           <!-- Staff only. No status here: a new schedule is pending; it is approved / rejected,
             cancelled or marked as not shown from its page, and completed by the server -->
-          <label v-if="options.can.internal_note" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label v-if="seesNote" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
             {{ t('schedule.internalNote') }}
             <textarea v-model="form.internal_note" rows="2" maxlength="255" :class="inputClass"></textarea>
             <span class="mt-1 block text-xs font-normal text-slate-500">{{ t('schedule.internalNoteHelp') }}</span>
@@ -281,11 +281,15 @@ const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-whit
 // types whose end has passed: only for people who may book the past, or the one this schedule already has
 const originalTypeId = ref<number | null>(null)
 const bookableTypes = computed(() => (options.value?.types ?? []).filter((option) =>
-  (!option.ended || options.value?.can.past_dates || option.id === originalTypeId.value)
+  (!option.ended || (options.value?.can.past_dates && option.managed !== false) || option.id === originalTypeId.value)
   // an existing schedule can't move onto a type with slots: those are taken from a new schedule
   && (!isEdit.value || !option.uses_slots || option.id === originalTypeId.value)))
 
 const type = computed(() => options.value?.types.find((option) => option.id === form.schedule_type_id) ?? null)
+// booking for others, the past and the internal note only on the types the user manages
+// (an older server sends no `managed`: every type, as before)
+const onManagedType = computed(() => type.value?.managed !== false)
+const seesNote = computed(() => !!options.value?.can.internal_note && onManagedType.value)
 
 // Types with slots (shifts): a new schedule is a place on one of its slots (ScheduleSlots on the API)
 const slotMode = computed(() => !isEdit.value && !!type.value?.uses_slots)
@@ -344,7 +348,7 @@ const slotBadge = (slot: ScheduleSlot) => {
 
 // the owner, as the API allows it: create_any_schedule on a new one (book_for_others),
 // update_any_schedule to hand one over (hand_over)
-const choosesOwner = computed(() => !!(isEdit.value ? options.value?.can.hand_over : options.value?.can.book_for_others))
+const choosesOwner = computed(() => onManagedType.value && !!(isEdit.value ? options.value?.can.hand_over : options.value?.can.book_for_others))
 
 // "all day" (no hours): on types that allow it, for people allowed to give no hours; an
 // all-day schedule opened by someone else keeps the switch, so it can be turned off
@@ -369,7 +373,7 @@ const fieldErrors = (field: 'start' | 'end') =>
   errors.value[field]?.length ? errors.value[field] : hoursIssue.value?.field === field ? [hoursIssue.value.message] : undefined
 
 /** The browser pickers stop at the type's dates, and at today without the "past dates" permission. */
-const limits = computed(() => inputLimits(type.value, form.all_day, !!options.value?.can.past_dates))
+const limits = computed(() => inputLimits(type.value, form.all_day, !!options.value?.can.past_dates && onManagedType.value))
 
 const ownerId = computed(() => form.user_id)
 const selectedPeople = computed(() =>
@@ -432,7 +436,7 @@ function plusOneHour(input: string): string {
 /** New schedule: the slot tapped in the calendar, if any. */
 /** The description / internal note section: closed by default, opened on load when one has text. */
 const notesOpen = ref(false)
-const notesFilled = computed(() => !!form.description.trim() || (!!options.value?.can.internal_note && !!form.internal_note.trim()))
+const notesFilled = computed(() => !!form.description.trim() || (!!seesNote.value && !!form.internal_note.trim()))
 
 function prefillFromQuery() {
   const start = typeof route.query.start === 'string' ? route.query.start : ''
@@ -483,7 +487,7 @@ async function load() {
 /** Started: the API takes only the description (and the staff's internal note). */
 function notesPayload(): Partial<ScheduleInput> {
   const input: Partial<ScheduleInput> = { description: form.description.trim() || null }
-  if (options.value?.can.internal_note) input.internal_note = form.internal_note.trim() || null
+  if (seesNote.value) input.internal_note = form.internal_note.trim() || null
   return input
 }
 
@@ -498,7 +502,7 @@ function payload(): ScheduleInput {
     schedule_users: form.participants.filter((id) => id !== form.user_id).map((user_id) => ({ user_id })),
   }
   if (choosesOwner.value) input.user_id = form.user_id
-  if (options.value?.can.internal_note) input.internal_note = form.internal_note.trim() || null
+  if (seesNote.value) input.internal_note = form.internal_note.trim() || null
   return input
 }
 

@@ -19,6 +19,12 @@
       </div>
     </div>
 
+    <!-- only the types the signed-in user is a manager of -->
+    <label v-if="allTypes.some(managedByMe)" class="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+      <input v-model="onlyMine" type="checkbox" class="rounded border-slate-300 text-primary-600 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800" />
+      {{ t('scheduleTypes.onlyManagedByMe') }}
+    </label>
+
     <p v-if="loading && !types.length" class="text-sm text-slate-500">{{ t('approvals.loading') }}</p>
     <p v-else-if="error" class="text-sm text-danger-600">{{ error }}</p>
     <p v-else-if="!types.length"
@@ -37,6 +43,7 @@
               {{ type.name }}
               <span :class="statusClass(type)">{{ type.status ? t('scheduleTypes.active') : t('scheduleTypes.inactive') }}</span>
               <span v-if="type.primary" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{{ t('scheduleTypes.primary') }}</span>
+              <span v-if="managedByMe(type)" :class="managedClass">{{ t('scheduleTypes.managedByMe') }}</span>
             </p>
             <p v-if="type.description" class="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{{ type.description }}</p>
             <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
@@ -48,6 +55,8 @@
               <dd class="text-slate-800 dark:text-slate-200">{{ rules(type) }}</dd>
               <dt class="text-slate-500 dark:text-slate-400">{{ t('scheduleTypes.schedules') }}</dt>
               <dd class="text-slate-800 dark:text-slate-200">{{ type.schedules_count }}</dd>
+              <dt class="text-slate-500 dark:text-slate-400">{{ t('scheduleTypes.managers') }}</dt>
+              <dd class="text-slate-800 dark:text-slate-200">{{ managerNames(type) }}</dd>
             </dl>
           </div>
         </div>
@@ -88,8 +97,10 @@
                   <p class="flex flex-wrap items-center gap-1.5 font-medium text-slate-900 dark:text-white">
                     {{ type.name }}
                     <span v-if="type.primary" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{{ t('scheduleTypes.primary') }}</span>
+                    <span v-if="managedByMe(type)" :class="managedClass">{{ t('scheduleTypes.managedByMe') }}</span>
                   </p>
                   <p v-if="type.description" class="max-w-xs truncate text-xs text-slate-500 dark:text-slate-400" :title="type.description">{{ type.description }}</p>
+                  <p class="mt-0.5 max-w-xs truncate text-xs text-slate-500 dark:text-slate-400" :title="managerNames(type)">{{ t('scheduleTypes.managers') }}: {{ managerNames(type) }}</p>
                 </div>
               </div>
             </td>
@@ -136,7 +147,8 @@ const connection = useConnectionStore()
 const dialog = useDialogStore()
 const toast = useToastStore()
 
-const types = ref<ScheduleType[]>([])
+const allTypes = ref<ScheduleType[]>([])
+const onlyMine = ref(false)
 const loading = ref(false)
 const error = ref<string | null>(null)
 
@@ -152,7 +164,7 @@ const load = async () => {
   loading.value = true
   error.value = null
   try {
-    types.value = await scheduleTypesApi.list()
+    allTypes.value = await scheduleTypesApi.list()
   } catch (e) {
     error.value = apiErrorMessage(e, t('scheduleTypes.loadFailed'))
   } finally {
@@ -160,6 +172,15 @@ const load = async () => {
   }
 }
 onMounted(load)
+
+/** On the type's own list (not just able to act on every type). */
+function managedByMe(type: ScheduleType): boolean {
+  return (type.managers ?? []).some((manager) => manager.id === authStore.user?.id)
+}
+const types = computed(() => (onlyMine.value ? allTypes.value.filter(managedByMe) : allTypes.value))
+const managedClass = 'rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:bg-sky-500/15 dark:text-sky-300'
+const managerNames = (type: ScheduleType) =>
+  (type.managers ?? []).map((manager) => manager.name).join(', ') || t('scheduleTypes.noManagersShort')
 
 const statusClass = (type: ScheduleType) => [
   'rounded-full px-2 py-0.5 text-[11px] font-semibold',
@@ -200,7 +221,7 @@ const remove = (type: ScheduleType) => dialog.confirm({
   onConfirm: async () => {
     try {
       await scheduleTypesApi.remove(type.id)
-      types.value = types.value.filter((item) => item.id !== type.id)
+      allTypes.value = allTypes.value.filter((item) => item.id !== type.id)
       toast.success(t('scheduleTypes.deleted'))
     } catch (e) {
       toast.error(apiErrorMessage(e, t('scheduleTypes.deleteFailed')))
