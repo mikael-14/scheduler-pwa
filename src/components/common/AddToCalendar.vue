@@ -2,7 +2,8 @@
   <!-- a copy of this schedule in the phone's calendar (later changes don't follow: see Settings) -->
   <div class="space-y-2">
     <p class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('addToCalendar.title') }}</p>
-    <div class="flex flex-wrap gap-2">
+    <!-- two equal columns, side by side even on a narrow phone -->
+    <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       <template v-for="option in options" :key="option">
         <a v-if="option === 'google'" :href="googleUrl" target="_blank" rel="noopener" :class="BUTTON">
           <CalendarDaysIcon class="h-4 w-4" aria-hidden="true" />
@@ -34,7 +35,7 @@ import { useToastStore } from '../../stores/toast'
 
 const props = defineProps<{ schedule: Schedule; online: boolean }>()
 
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
+const BUTTON = 'inline-flex min-w-0 items-center justify-center gap-1.5 text-center leading-tight rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
 
 const toast = useToastStore()
 const opening = ref(false)
