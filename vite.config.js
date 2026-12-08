@@ -56,8 +56,8 @@ export default defineConfig(({ mode }) => ({
       // what the phone needs to install the app (home screen icon, name, splash screen)
       manifest: {
         id: '/',
-        name: 'Scheduler',
-        short_name: 'Scheduler',
+        name: 'Agenda',
+        short_name: 'Agenda',
         description: 'Coordenador de agendamentos para telemóvel',
         lang: 'pt',
         start_url: '/',

@@ -15,7 +15,7 @@ const ICON = '/img/icons/icon-192x192.png'
 const STATUS_ICON = '/img/icons/badge-96x96.png'
 
 async function showPush(payload) {
-  const title = payload.title || 'Scheduler'
+  const title = payload.title || 'Agenda'
   const data = payload.data || {}
   const icon = payload.icon || ICON
   const badge = payload.badge || STATUS_ICON
@@ -66,7 +66,7 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data ? event.data.json() : {}
   } catch (e) {
-    payload = { title: 'Scheduler', body: event.data ? event.data.text() : '' }
+    payload = { title: 'Agenda', body: event.data ? event.data.text() : '' }
   }
 
   event.waitUntil(Promise.all([
@@ -105,21 +105,45 @@ function urlBase64ToUint8Array(base64) {
   return Uint8Array.from(raw, (char) => char.charCodeAt(0))
 }
 
-/** Make sure this device has a subscription the API knows; `fresh` is the browser's new one, if it gave it. */
-async function renewSubscription(fresh) {
+function subscribe(config) {
+  return self.registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(config.key),
+  })
+}
+
+/** Whether the API marked this endpoint expired (the push service dropped it); false when unsure. */
+async function droppedByPushService(config) {
+  const response = await fetch(`${config.api}/pwa/subscription/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ endpoint: config.endpoint }),
+  })
+  if (!response.ok) return false // 404: removed or account off: the app sorts it out when opened
+  return (await response.json()).expired === true
+}
+
+/**
+ * Make sure this device has a subscription the API knows and can reach; `fresh` is the browser's
+ * new one, if it gave it. `check`: also ask the API whether the current one still works (Chrome
+ * keeps handing out a subscription the push service dropped, without any event).
+ */
+async function renewSubscription(fresh, check = false) {
   const config = await readConfig()
-  if (!config || !config.endpoint || !config.api) return // signed out, or push never turned on here
+  if (!config || !config.endpoint || !config.api || !config.key) return // signed out, or push never turned on here
 
   const permission = await self.registration.pushManager.permissionState({ userVisibleOnly: true })
   if (permission !== 'granted') return
 
-  const subscription = fresh
+  let subscription = fresh
     || (await self.registration.pushManager.getSubscription())
-    || (await self.registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(config.key),
-    }))
-  if (subscription.endpoint === config.endpoint) return // nothing changed
+    || (await subscribe(config))
+  if (subscription.endpoint === config.endpoint) {
+    if (!check || !(await droppedByPushService(config))) return // nothing changed
+    // dead: replace it, and swap it below with the dead endpoint as proof
+    await subscription.unsubscribe()
+    subscription = await subscribe(config)
+  }
 
   const json = subscription.toJSON()
   const response = await fetch(`${config.api}/pwa/subscription/renew`, {
@@ -139,7 +163,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 // about twice a day for installed apps (Chrome on Android; see scheduleSubscriptionCheck in the app)
 self.addEventListener('periodicsync', (event) => {
   if (event.tag !== 'push-check') return
-  event.waitUntil(renewSubscription(null).catch((error) => console.warn('Push check failed.', error)))
+  event.waitUntil(renewSubscription(null, true).catch((error) => console.warn('Push check failed.', error)))
 })
 
 self.addEventListener('notificationclick', (event) => {

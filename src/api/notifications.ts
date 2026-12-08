@@ -86,8 +86,10 @@ export const notificationsApi = {
     return response.data.key
   },
 
-  async subscribe(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<void> {
-    await axiosInstance.post('/pwa/subscribe', subscription)
+  /** Resolves to whether the API already had this endpoint for the user. */
+  async subscribe(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<boolean> {
+    const response = await axiosInstance.post('/pwa/subscribe', subscription)
+    return response.data?.known !== false
   },
 
   async unsubscribe(endpoint: string): Promise<void> {

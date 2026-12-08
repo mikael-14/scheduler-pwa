@@ -66,10 +66,11 @@ export async function onPushPermissionChange(callback: () => void): Promise<void
 
 /**
  * Permission already granted and push wanted (called when the app starts):
- * - this device lost its subscription (site data cleared, browser reinstalled…): subscribe again,
- *   quietly, and resolve to true;
- * - it has one: send it to the API again anyway, as the browser may have replaced it with one the
- *   API does not know yet (pushes would then go to the old, dead address). Resolves to false.
+ * - this device lost its subscription (site data cleared, browser reinstalled…), or still holds one
+ *   the push service dropped (the API removed it after a 404/410): subscribe again, quietly, and
+ *   resolve to true;
+ * - it has a working one: send it to the API again anyway, as the browser may have replaced it with
+ *   one the API does not know yet (pushes would then go to the old, dead address). Resolves to false.
  */
 export async function restoreDevicePush(): Promise<boolean> {
   if (pushPermission() !== 'granted') return false
@@ -77,8 +78,8 @@ export async function restoreDevicePush(): Promise<boolean> {
     const current = await currentEndpoint()
     // the same one was sent a short while ago: nothing to do (this runs each time the app is shown)
     if (current && current === lastSent().endpoint && Date.now() - lastSent().at < RESEND_MS) return false
-    await enableDevicePush() // no prompt: the permission is already there; re-sends an existing one
-    return !current
+    // no prompt: the permission is already there; re-sends an existing one, replaces a dead one
+    return await enableDevicePush()
   } catch (error) {
     console.warn('Could not restore the push subscription.', error)
     return false
@@ -86,7 +87,8 @@ export async function restoreDevicePush(): Promise<boolean> {
 }
 
 const SENT_KEY = 'pushSubscriptionSent'
-const RESEND_MS = 6 * 60 * 60 * 1000
+// short: it is also how an opened app finds out the push service dropped this device (one small request)
+const RESEND_MS = 60 * 60 * 1000
 
 function lastSent(): { endpoint?: string; at: number } {
   try {
@@ -212,8 +214,53 @@ export async function hasDeviceSubscription(): Promise<boolean> {
   }
 }
 
-/** Ask permission, subscribe this device and register the subscription with the API. */
-export async function enableDevicePush(): Promise<void> {
+/** Whether the subscription was made with this VAPID key (not if the browser does not say). */
+function madeWithKey(subscription: PushSubscription, key: string): boolean {
+  const used = subscription.options?.applicationServerKey
+  if (!used) return true
+  const a = new Uint8Array(used)
+  const b = urlBase64ToUint8Array(key)
+  return a.length === b.length && a.every((byte, i) => byte === b[i])
+}
+
+/** Drop a dead subscription from the browser and (best effort) from the API. */
+async function discard(subscription: PushSubscription): Promise<void> {
+  await notificationsApi.unsubscribe(subscription.endpoint).catch(() => undefined)
+  await subscription.unsubscribe().catch(() => false)
+}
+
+async function newSubscription(registration: ServiceWorkerRegistration, key: string): Promise<PushSubscription> {
+  try {
+    return await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(key) as BufferSource,
+    })
+  } catch (error) {
+    // NotAllowedError here = notifications off for the browser in the phone's settings
+    if (error instanceof DOMException && error.name === 'NotAllowedError') throw new PushError('denied', describe(error))
+    console.warn('Push subscription failed.', error)
+    throw new PushError('subscribe', describe(error))
+  }
+}
+
+/** Send it to the API; resolves to whether the API already had it. */
+function register(subscription: PushSubscription): Promise<boolean> {
+  const json = subscription.toJSON()
+  return notificationsApi.subscribe({
+    endpoint: json.endpoint as string,
+    keys: json.keys as { p256dh: string; auth: string },
+  })
+}
+
+/**
+ * Ask permission, subscribe this device and register the subscription with the API.
+ * The browser's existing subscription is reused unless it is known to be dead:
+ * - made with another VAPID key (the keys were changed): pushes to it are refused;
+ * - the API did not have it: it was removed after the push service answered 404/410 (Chrome often
+ *   keeps handing out such a subscription without telling the page), so it is replaced.
+ * Resolves to true when this device got a new subscription.
+ */
+export async function enableDevicePush(): Promise<boolean> {
   if (!pushSupported()) throw new PushError('unsupported')
 
   const permission = await Notification.requestPermission()
@@ -223,32 +270,29 @@ export async function enableDevicePush(): Promise<void> {
   if (!key) throw new PushError('no-key')
 
   const registration = await serviceWorkerReady()
-  let subscription: PushSubscription
-  try {
-    subscription =
-      (await registration.pushManager.getSubscription()) ??
-      (await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(key) as BufferSource,
-      }))
-  } catch (error) {
-    // NotAllowedError here = notifications off for the browser in the phone's settings
-    if (error instanceof DOMException && error.name === 'NotAllowedError') throw new PushError('denied', describe(error))
-    console.warn('Push subscription failed.', error)
-    throw new PushError('subscribe', describe(error))
+  let subscription = await registration.pushManager.getSubscription()
+  if (subscription && !madeWithKey(subscription, key)) {
+    await discard(subscription)
+    subscription = null
   }
 
-  const json = subscription.toJSON()
-  await notificationsApi.subscribe({
-    endpoint: json.endpoint as string,
-    keys: json.keys as { p256dh: string; auth: string },
-  })
+  let renewed = false
+  if (subscription && !(await register(subscription))) {
+    await discard(subscription)
+    subscription = null
+  }
+  if (!subscription) {
+    subscription = await newSubscription(registration, key)
+    await register(subscription)
+    renewed = true
+  }
 
-  markSent(json.endpoint as string)
+  markSent(subscription.endpoint)
 
   // from now on the service worker can renew it by itself when the browser replaces it
-  await rememberForServiceWorker(json.endpoint as string, key)
+  await rememberForServiceWorker(subscription.endpoint, key)
   await scheduleSubscriptionCheck(registration)
+  return renewed
 }
 
 /** Remove this device's subscription from the browser and from the API. */

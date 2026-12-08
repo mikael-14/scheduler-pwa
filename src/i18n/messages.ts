@@ -263,8 +263,8 @@ export const messages: Record<Locale, Record<string, string>> = {
     'push.restored': 'Notificações reativadas neste dispositivo.',
     'push.howToUnblock': 'Como desbloquear',
     'push.unblockTitle': 'Desbloquear as notificações',
-    'push.unblockAndroid': '1. Toque no ícone ao lado do endereço (ou nos ⋮ do menu) e abra "Definições do site" / "Permissões".\n2. Em "Notificações", escolha "Permitir".\nNa app instalada: Definições do telemóvel → Apps → Scheduler → Notificações.',
-    'push.unblockIos': '1. Abra as Definições do iPhone.\n2. Vá a Notificações → Scheduler.\n3. Ative "Permitir notificações".\nNo iPhone, as notificações só funcionam com a app adicionada ao ecrã principal.',
+    'push.unblockAndroid': '1. Toque no ícone ao lado do endereço (ou nos ⋮ do menu) e abra "Definições do site" / "Permissões".\n2. Em "Notificações", escolha "Permitir".\nNa app instalada: Definições do telemóvel → Apps → Agenda → Notificações.',
+    'push.unblockIos': '1. Abra as Definições do iPhone.\n2. Vá a Notificações → Agenda.\n3. Ative "Permitir notificações".\nNo iPhone, as notificações só funcionam com a app adicionada ao ecrã principal.',
     'push.unblockDesktop': '1. Clique no cadeado (ou no ícone) à esquerda do endereço.\n2. Em "Notificações", escolha "Permitir".\n3. Recarregue a página se for pedido.',
     'push.unblockAfter': 'Quando voltar à app, as notificações ficam ativas sozinhas.',
     'push.errorNoKey': 'O servidor não tem as notificações push configuradas. Contacte o administrador.',
@@ -407,7 +407,7 @@ export const messages: Record<Locale, Record<string, string>> = {
     'reset.failed': 'Não foi possível alterar a palavra-passe.',
 
     // calendar
-    'calendar.title': 'Agendador',
+    'calendar.title': 'Agenda',
     'calendar.loading': 'A carregar o calendário…',
     'calendar.monthView': 'Vista mensal',
     'calendar.weekView': 'Vista semanal',
@@ -562,7 +562,7 @@ export const messages: Record<Locale, Record<string, string>> = {
   },
 
   en: {
-    'app.name': 'Scheduler',
+    'app.name': 'Agenda',
     'nav.home': 'Home',
     'nav.calendar': 'Calendar',
     'nav.notifications': 'Notifications',
@@ -813,8 +813,8 @@ export const messages: Record<Locale, Record<string, string>> = {
     'push.restored': 'Notifications turned back on for this device.',
     'push.howToUnblock': 'How to unblock',
     'push.unblockTitle': 'Unblock notifications',
-    'push.unblockAndroid': '1. Tap the icon next to the address (or the ⋮ menu) and open "Site settings" / "Permissions".\n2. Under "Notifications", choose "Allow".\nIn the installed app: phone Settings → Apps → Scheduler → Notifications.',
-    'push.unblockIos': '1. Open the iPhone Settings.\n2. Go to Notifications → Scheduler.\n3. Turn on "Allow Notifications".\nOn iPhone, notifications only work with the app added to the Home Screen.',
+    'push.unblockAndroid': '1. Tap the icon next to the address (or the ⋮ menu) and open "Site settings" / "Permissions".\n2. Under "Notifications", choose "Allow".\nIn the installed app: phone Settings → Apps → Agenda → Notifications.',
+    'push.unblockIos': '1. Open the iPhone Settings.\n2. Go to Notifications → Agenda.\n3. Turn on "Allow Notifications".\nOn iPhone, notifications only work with the app added to the Home Screen.',
     'push.unblockDesktop': '1. Click the lock (or icon) to the left of the address.\n2. Under "Notifications", choose "Allow".\n3. Reload the page if asked.',
     'push.unblockAfter': 'When you come back to the app, notifications turn on by themselves.',
     'push.errorNoKey': 'The server has no push notifications set up. Contact the administrator.',
@@ -955,7 +955,7 @@ export const messages: Record<Locale, Record<string, string>> = {
     'reset.askNewLink': 'Ask for a new link',
     'reset.failed': 'Could not change the password.',
 
-    'calendar.title': 'Scheduler',
+    'calendar.title': 'Agenda',
     'calendar.loading': 'Loading the calendar…',
     'calendar.monthView': 'Month View',
     'calendar.weekView': 'Weekly View',

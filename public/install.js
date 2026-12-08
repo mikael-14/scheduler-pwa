@@ -3,7 +3,7 @@
 // Same rules as src/utils/install.ts, without Vue so the page stays a plain file.
 (function () {
   var en = {
-    title: 'Install Scheduler',
+    title: 'Install Agenda',
     lead: 'Keep the app on your home screen and open it like any other app.',
     checking: 'Checking…',
     install: 'Install app',
