@@ -10,35 +10,7 @@
       </p>
     </header>
 
-    <!-- 1. Notifications -->
-    <section :class="card">
-      <div class="flex items-center justify-between">
-        <h2 :class="sectionTitle">
-          {{ t('dashboard.notifications') }}
-          <span v-if="unread" class="ml-1 rounded-full bg-danger-500 px-1.5 text-[10px] text-white">{{ unread }}</span>
-        </h2>
-        <router-link to="/notifications" :class="link">{{ t('dashboard.seeAll') }}</router-link>
-      </div>
-      <!-- unread only; opening one marks it as read -->
-      <ul v-if="notifications.length" class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-        <li v-for="item in notifications" :key="item.id">
-          <button type="button" @click="openNotification(item)" class="flex w-full items-start gap-3 py-2.5 text-left">
-            <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary-600"></span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-semibold text-slate-900 dark:text-white">{{ item.title }}</span>
-              <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ firstLine(item.body) }}</span>
-            </span>
-            <span class="shrink-0 text-xs text-slate-400">{{ relative(item.created_at) }}</span>
-          </button>
-        </li>
-      </ul>
-      <p v-else class="mt-3 text-sm text-slate-500">{{ notificationsError ?? t('dashboard.noUnread') }}</p>
-      <p v-if="unread > notifications.length" class="mt-2 text-xs text-slate-500">
-        {{ t('dashboard.andMore', { count: unread - notifications.length }) }}
-      </p>
-    </section>
-
-    <!-- 2. Next schedule -->
+    <!-- 1. Next schedule -->
     <section>
       <h2 :class="[sectionTitle, 'mb-2']">{{ t('dashboard.next') }}</h2>
       <router-link v-if="next" :to="{ name: 'ScheduleDetail', params: { id: next.id } }"
@@ -69,7 +41,7 @@
     <!-- the primary calendar's next 7 days: filled or not -->
     <PrimaryWeekStrip v-if="!offline" />
 
-    <!-- 3. Quick actions -->
+    <!-- 2. Quick actions -->
     <nav :class="['grid gap-3', canCreate ? 'grid-cols-2' : 'grid-cols-1']">
       <router-link v-if="canCreate" :to="{ name: 'ScheduleNew' }" :class="[action, 'bg-primary-600 text-white hover:bg-primary-500']">
         <PlusIcon class="h-5 w-5" /> {{ t('dashboard.new') }}
@@ -77,7 +49,7 @@
       <router-link to="/calendar" :class="[action, actionLight]"><CalendarDaysIcon class="h-5 w-5" /> {{ t('nav.calendar') }}</router-link>
     </nav>
 
-    <!-- 4. Approvers -->
+    <!-- 3. Approvers -->
     <section v-if="authStore.canApprove()" class="grid gap-3 sm:grid-cols-2">
       <router-link to="/approvals" :class="[card, 'flex items-center justify-between hover:shadow-md']">
         <span>
@@ -97,7 +69,7 @@
       </div>
     </section>
 
-    <!-- 5. This week and next (also offline) -->
+    <!-- 4. This week and next (also offline) -->
     <section :class="card">
       <div class="flex items-center justify-between">
         <h2 :class="sectionTitle">{{ t('dashboard.thisAndNextWeek') }}</h2>
@@ -115,6 +87,34 @@
       </ul>
       <p v-else class="mt-3 text-sm text-slate-500">{{ loadingMine ? t('schedule.loading') : t('dashboard.nothingTwoWeeks') }}</p>
       <p v-if="twoWeeks.length > 6" class="mt-2 text-xs text-slate-500">{{ t('dashboard.andMore', { count: twoWeeks.length - 6 }) }}</p>
+    </section>
+
+    <!-- 5. Notifications (full list on its own page) -->
+    <section :class="card">
+      <div class="flex items-center justify-between">
+        <h2 :class="sectionTitle">
+          {{ t('dashboard.notifications') }}
+          <span v-if="unread" class="ml-1 rounded-full bg-danger-500 px-1.5 text-[10px] text-white">{{ unread }}</span>
+        </h2>
+        <router-link to="/notifications" :class="link">{{ t('dashboard.seeAll') }}</router-link>
+      </div>
+      <!-- unread only; opening one marks it as read -->
+      <ul v-if="notifications.length" class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+        <li v-for="item in notifications" :key="item.id">
+          <button type="button" @click="openNotification(item)" class="flex w-full items-start gap-3 py-2.5 text-left">
+            <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary-600"></span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-semibold text-slate-900 dark:text-white">{{ item.title }}</span>
+              <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ firstLine(item.body) }}</span>
+            </span>
+            <span class="shrink-0 text-xs text-slate-400">{{ relative(item.created_at) }}</span>
+          </button>
+        </li>
+      </ul>
+      <p v-else class="mt-3 text-sm text-slate-500">{{ notificationsError ?? t('dashboard.noUnread') }}</p>
+      <p v-if="unread > notifications.length" class="mt-2 text-xs text-slate-500">
+        {{ t('dashboard.andMore', { count: unread - notifications.length }) }}
+      </p>
     </section>
   </div>
 </template>
