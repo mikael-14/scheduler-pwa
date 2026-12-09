@@ -136,8 +136,6 @@
         <p v-if="timesLocked" class="text-xs text-slate-500 dark:text-slate-400">{{ t('slots.timesFixed') }}</p>
       </template>
 
-      <template v-if="!slotMode">
-
       <!-- Owner: for people who may book for others (new) / hand a schedule over (edit) -->
       <div v-if="choosesOwner && !notesOnly" class="text-sm font-medium text-slate-700 dark:text-slate-300">
         <label for="schedule-owner">{{ t('schedule.owner') }}</label>
@@ -207,8 +205,6 @@
           </label>
         </div>
       </div>
-
-      </template>
 
       <p v-if="!isEdit" class="text-xs text-slate-500 dark:text-slate-400">
         {{ t('schedule.needsApproval') }}
@@ -519,6 +515,11 @@ function payload(): ScheduleInput {
 /** Errors the browser can catch before asking the server. */
 function localErrors(): Record<string, string[]> {
   const found: Record<string, string[]> = {}
+  // on a slot the times are the slot's
+  if (slotPicking.value) {
+    if (!selectedSlot.value) found.slot = [t('schedule.required')]
+    return found
+  }
   if (!form.start) found.start = [t('schedule.required')]
   if (type.value?.range && !form.end) found.end = [t('schedule.required')]
   if (form.start && form.end && form.end < form.start) found.end = [t('schedule.endBeforeStart')]
@@ -526,28 +527,8 @@ function localErrors(): Record<string, string[]> {
   return found
 }
 
-/** A place on the chosen slot: its schedule is booked, or joined when someone took it already. */
-async function takeSlot() {
-  if (!selectedSlot.value) return
-  saving.value = true
-  errors.value = {}
-  try {
-    const saved = await schedulesApi.takeSlot(selectedSlot.value)
-    toast.success(t(saved.user_id === me.value?.id ? 'schedule.created' : 'schedule.joined'))
-    router.replace({ name: 'ScheduleDetail', params: { id: saved.id } })
-  } catch (e: any) {
-    const serverErrors = e?.response?.data?.errors
-    if (serverErrors?.slot) errors.value = { slot: serverErrors.slot }
-    toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
-    loadSlots() // someone may have taken the last place: show it as it is now
-  } finally {
-    saving.value = false
-  }
-}
-
 async function submit() {
   if (saving.value || !type.value) return
-  if (slotMode.value) return takeSlot()
   // the times are not sent once it started, so they are not checked either
   errors.value = notesOnly.value ? {} : localErrors()
   if (Object.keys(errors.value).length) return
@@ -564,7 +545,7 @@ async function submit() {
     const serverErrors = e?.response?.data?.errors
     if (serverErrors && typeof serverErrors === 'object') {
       errors.value = Object.entries(serverErrors).reduce((all, [key, messages]) => {
-        const field = key.startsWith('schedule_users') ? 'schedule_users' : key
+        const field = key.startsWith('schedule_users') ? 'schedule_users' : key === 'schedule_type_slot_id' ? 'slot' : key
         all[field] = [...(all[field] ?? []), ...(messages as string[])]
         return all
       }, {} as Record<string, string[]>)
@@ -572,6 +553,12 @@ async function submit() {
       if (errors.value.description || errors.value.internal_note) notesOpen.value = true
     }
     toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
+    // someone may have taken the last place: show the slots as they are now (keeping the pick)
+    if (slotPicking.value) {
+      const picked = selectedSlot.value
+      await loadSlots()
+      selectedSlot.value = picked
+    }
   } finally {
     saving.value = false
   }
