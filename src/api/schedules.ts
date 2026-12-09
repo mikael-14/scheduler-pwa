@@ -71,6 +71,8 @@ export interface ScheduleInput {
   status?: ScheduleStatus;
   user_id?: number | null;
   schedule_users?: { user_id: number }[];
+  /** types with slots, on an update: move it to this slot (the server sets the slot's times) */
+  schedule_type_slot_id?: number | null;
 }
 
 export interface ScheduleTypeOption {
@@ -126,10 +128,10 @@ export interface ScheduleSlot {
   comment: string | null;
   /** null = no limit */
   capacity: number | null;
-  /** people on it (its owner included) */
+  /** people booked on it, on all its schedules (owners included) */
   people: number;
   full: boolean;
-  /** its schedule, once someone took it */
+  /** the signed-in user's schedule on it (null = not on it): each person books their own */
   schedule_id: number | null;
   /** the signed-in user is on it */
   mine: boolean;
@@ -182,9 +184,11 @@ export interface ApprovalSlot {
   comment: string | null;
   /** null = no limit */
   capacity: number | null;
+  /** everyone booked on it, on all its schedules */
   people: number;
-  /** null = nobody took it yet */
+  /** approved when someone on it is, pending when only waiting, null = nobody yet */
   status: 'pending' | 'approved' | null;
+  /** only when it has a single schedule */
   schedule_id: number | null;
   schedule_type: { id: number; name: string; color: string | null } | null;
 }
@@ -291,7 +295,7 @@ export const schedulesApi = {
     return response.data.data ?? [];
   },
 
-  /** Take a place on a slot: the first person books its schedule, the next ones join it. */
+  /** Book a slot: a schedule of the user's own on its times, pending like any other. */
   async takeSlot(slotId: number, panel = 'admin'): Promise<Schedule> {
     const response = await axiosInstance.post(`/${panel}/schedules/slots/${slotId}`);
     syncOfflineData();

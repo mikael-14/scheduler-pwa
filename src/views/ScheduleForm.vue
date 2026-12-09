@@ -56,10 +56,11 @@
         <FieldError :errors="errors.schedule_type_id" />
       </fieldset>
 
-      <!-- Slots (shifts): a new schedule of this type is a place on one of its slots -->
-      <fieldset v-if="slotMode">
+      <!-- Slots (shifts): a schedule of this type is on one of its slots; each person books their own,
+           and moves it to another slot with room until it starts -->
+      <fieldset v-if="slotPicking">
         <legend class="text-sm font-medium text-slate-700 dark:text-slate-300">{{ t('slots.pick') }}</legend>
-        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ t('slots.pickHelp') }}</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ t(isEdit ? 'slots.switchHelp' : 'slots.pickHelp') }}</p>
         <p v-if="slotsLoading" class="mt-3 text-sm text-slate-500">{{ t('slots.loading') }}</p>
         <p v-else-if="slotsError" class="mt-3 text-sm text-danger-600 dark:text-danger-400">{{ slotsError }}</p>
         <p v-else-if="!slots.length"
@@ -71,11 +72,11 @@
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ group.label }}</p>
             <div class="mt-2 grid gap-2 sm:grid-cols-2">
               <label v-for="slot in group.slots" :key="slot.id" :class="['flex items-start gap-3 rounded-xl border p-3 transition',
-                slot.mine || slot.problem ? 'cursor-default opacity-70' : 'cursor-pointer',
+                slotDisabled(slot) ? 'cursor-default opacity-70' : 'cursor-pointer',
                 selectedSlot === slot.id
                   ? 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-500/10'
                   : 'border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600']">
-                <input type="radio" class="sr-only" :value="slot.id" v-model="selectedSlot" :disabled="slot.mine || !!slot.problem" />
+                <input type="radio" class="sr-only" :value="slot.id" v-model="selectedSlot" :disabled="slotDisabled(slot)" />
                 <ClockIcon class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                 <span class="min-w-0 flex-1">
                   <span class="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
@@ -84,7 +85,7 @@
                   </span>
                   <span class="block text-xs text-slate-500 dark:text-slate-400">{{ slotPeople(slot.people, slot.capacity) }}</span>
                   <span v-if="slot.comment" class="mt-1 block whitespace-pre-line text-xs text-slate-600 dark:text-slate-300">{{ slot.comment }}</span>
-                  <router-link v-if="slot.mine && slot.schedule_id" :to="{ name: 'ScheduleDetail', params: { id: slot.schedule_id } }"
+                  <router-link v-if="slot.mine && slot.schedule_id && slot.id !== currentSlotId" :to="{ name: 'ScheduleDetail', params: { id: slot.schedule_id } }"
                     class="mt-1 inline-block text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">
                     {{ t('slots.open') }}
                   </router-link>
@@ -302,11 +303,18 @@ const slotsLoading = ref(false)
 const slotsError = ref<string | null>(null)
 const selectedSlot = ref<number | null>(null)
 
+// editing a schedule booked on a slot: the slot it is on (it can move to another one with room)
+const currentSlotId = ref<number | null>(null)
+// the slots are offered for a new booking, and to move a booking that has not started
+const slotPicking = computed(() => !!type.value?.uses_slots && !notesOnly.value)
+/** Not pickable: why it can't be booked, or another slot the user is on already (theirs stays pickable). */
+const slotDisabled = (slot: ScheduleSlot) => slot.id !== currentSlotId.value && (slot.mine || !!slot.problem)
+
 async function loadSlots() {
   slots.value = []
-  selectedSlot.value = null
+  selectedSlot.value = isEdit.value ? currentSlotId.value : null
   slotsError.value = null
-  if (!slotMode.value || !type.value) return
+  if (!slotPicking.value || !type.value) return
   const typeId = type.value.id
   slotsLoading.value = true
   try {
@@ -318,8 +326,8 @@ async function loadSlots() {
     slotsLoading.value = false
   }
 }
-watch(slotMode, loadSlots)
-watch(() => form.schedule_type_id, () => { if (slotMode.value) loadSlots() })
+watch(slotPicking, loadSlots)
+watch(() => form.schedule_type_id, () => { if (slotPicking.value) loadSlots() })
 
 const slotDay = (slot: ScheduleSlot) => toInputDate(slot.start)
 /** The slots by day: "sábado, 21 de novembro" and its slots. */
@@ -342,7 +350,6 @@ const slotBadge = (slot: ScheduleSlot) => {
   if (slot.mine) return { label: t('slots.mine'), class: 'bg-success-100 text-success-700 dark:bg-success-500/15 dark:text-success-300' }
   if (slot.full) return { label: t('slots.full'), class: 'bg-danger-100 text-danger-700 dark:bg-danger-500/15 dark:text-danger-300' }
   if (slot.problem) return { label: t('slots.closed'), class: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }
-  if (slot.schedule_id) return { label: t('slots.join'), class: 'bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300' }
   return { label: t('slots.free'), class: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }
 }
 
@@ -460,6 +467,7 @@ async function load() {
         return
       }
       notesOnly.value = !schedule.can.update
+      currentSlotId.value = schedule.slot?.id ?? null
       form.schedule_type_id = schedule.schedule_type_id
       originalTypeId.value = schedule.schedule_type_id
       form.all_day = schedule.all_day
@@ -503,6 +511,8 @@ function payload(): ScheduleInput {
   }
   if (choosesOwner.value) input.user_id = form.user_id
   if (seesNote.value) input.internal_note = form.internal_note.trim() || null
+  // on a slot: the one picked (the server gives it the slot's times)
+  if (current.uses_slots && selectedSlot.value) input.schedule_type_slot_id = selectedSlot.value
   return input
 }
 
