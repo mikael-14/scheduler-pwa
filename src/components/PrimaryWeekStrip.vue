@@ -25,7 +25,7 @@
 
     <!-- what the colours mean -->
     <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-      <li v-for="state in LEGEND" :key="state" class="flex items-center gap-1.5">
+      <li v-for="state in legend" :key="state" class="flex items-center gap-1.5">
         <span :class="['h-2.5 w-2.5 rounded-full', STATE_DOT[state]]"></span>{{ t(`primaryWeek.${state}`) }}
       </li>
     </ul>
@@ -58,6 +58,8 @@ const STATE_DOT: Record<PrimaryWeekDay['state'], string> = {
   empty: 'border border-slate-400 dark:border-slate-500',
 }
 const LEGEND: PrimaryWeekDay['state'][] = ['approved', 'pending', 'cancelled', 'empty']
+// someone who only sees approved schedules there (e.g. an Externo) never gets a 'pending' day
+const legend = computed(() => (week.value?.shows_pending === false ? LEGEND.filter((state) => state !== 'pending') : LEGEND))
 
 /** "sex." from "2026-11-13" (a day, no time: read in UTC so it never shifts). */
 const weekday = (date: string) =>

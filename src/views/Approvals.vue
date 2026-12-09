@@ -1,101 +1,92 @@
 <template>
   <div class="mx-auto max-w-3xl space-y-4 sm:p-6">
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between gap-3">
       <div>
         <h2 class="text-xl font-semibold">{{ t('approvals.title') }}</h2>
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ t('approvals.subtitle') }}</p>
       </div>
-      <button type="button" @click="load" :disabled="loading"
-        class="text-sm font-medium text-primary-600 hover:text-primary-500 disabled:opacity-50 dark:text-primary-400">
-        {{ t('approvals.refresh') }}
-      </button>
+      <div class="flex shrink-0 items-center gap-3">
+        <button type="button" @click="load" :disabled="loading"
+          class="text-sm font-medium text-primary-600 hover:text-primary-500 disabled:opacity-50 dark:text-primary-400">
+          {{ t('approvals.refresh') }}
+        </button>
+        <ApprovalFilters v-model="types" :types="overview?.types ?? []" />
+      </div>
     </div>
 
-    <p v-if="loading && total === 0" class="text-sm text-slate-500">{{ t('approvals.loading') }}</p>
+    <p v-if="loading && !overview" class="text-sm text-slate-500">{{ t('approvals.loading') }}</p>
     <p v-else-if="error" class="text-sm text-danger-600">{{ error }}</p>
-    <p v-else-if="total === 0"
-      class="page-card border-dashed border-slate-300 px-4 py-8 text-center sm:p-8 text-sm text-slate-500 dark:border-slate-700">
-      {{ t('approvals.empty') }}
-    </p>
 
-    <ul v-if="items.length" class="space-y-3">
-      <!-- a tap on the card opens the schedule (everything else is done there); the buttons only decide -->
-      <li v-for="item in items" :key="item.id"
-        :role="canViewDetails ? 'link' : undefined" :tabindex="canViewDetails ? 0 : undefined"
-        @click="open(item)" @keydown.enter.self="open(item)"
-        :class="['page-card border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900', canViewDetails ? 'cursor-pointer transition hover:border-slate-300 dark:hover:border-slate-700' : '']">
-        <div class="flex items-start gap-3">
-          <!-- the owner's photo, with the type's colour on its corner -->
-          <span class="relative shrink-0">
-            <UserAvatar :name="item.user?.name ?? '?'" :src="item.user?.avatar_url" size="h-10 w-10" />
-            <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white dark:ring-slate-900"
-              :style="{ backgroundColor: item.schedule_type?.color || '#94a3b8' }"></span>
+    <template v-if="overview">
+      <!-- pending schedules that already started: only when there are any -->
+      <section v-if="overview.past.length" class="space-y-3">
+        <div class="flex items-center gap-3">
+          <h3 class="shrink-0 text-sm font-semibold text-danger-700 dark:text-danger-400">{{ t('approvals.past') }}</h3>
+          <span class="h-px flex-1 bg-danger-200 dark:bg-danger-900"></span>
+          <span class="shrink-0 text-sm font-semibold text-danger-700 dark:text-danger-400">{{ overview.past.length }}</span>
+        </div>
+        <ul class="space-y-3">
+          <ApprovalCard v-for="item in overview.past" :key="item.id" :item="item" :when="period(item)"
+            :linked="canViewDetails" :offline="offline"
+            @open="open(item.id)" @cancel="confirmCancel(item)" @decide="(action) => openDialog(item, action)" />
+        </ul>
+      </section>
+
+      <!-- each day: what is already approved on it (red when nothing), its slots and what waits -->
+      <section v-for="(day, index) in overview.days" :key="day.date" class="space-y-3">
+        <div class="flex items-center gap-3">
+          <h3 class="shrink-0 text-sm font-semibold text-slate-900 dark:text-white">{{ dayLabel(day.date, index) }}</h3>
+          <span class="h-px flex-1 bg-slate-200 dark:bg-slate-700"></span>
+          <span class="flex shrink-0 items-center gap-3 text-sm font-semibold"
+            :title="t('approvals.approvedCount', { schedules: day.approved.schedules, people: day.approved.people })">
+            <span :class="['inline-flex items-center gap-1', countClass(day.approved.schedules)]">
+              <CalendarDaysIcon class="h-4 w-4" aria-hidden="true" />{{ day.approved.schedules }}
+            </span>
+            <span :class="['inline-flex items-center gap-1', countClass(day.approved.people)]">
+              <UsersIcon class="h-4 w-4" aria-hidden="true" />{{ day.approved.people }}
+            </span>
           </span>
-          <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">
-              {{ item.user?.name ?? t('approvals.unknownUser') }}
-              <span class="font-normal text-slate-500 dark:text-slate-400">· {{ item.schedule_type?.name }}</span>
-            </p>
-            <p class="text-sm text-slate-600 dark:text-slate-300">{{ period(item) }}</p>
-            <div v-if="item.participant_people?.length" class="mt-2 flex flex-wrap items-center gap-1.5">
-              <span class="text-xs text-slate-500 dark:text-slate-400">{{ t('approvals.participants') }}:</span>
-              <span v-for="person in item.participant_people" :key="person.id"
-                class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 py-0.5 pl-0.5 pr-2 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                <UserAvatar :name="person.name" :src="person.avatar_url" size="h-5 w-5" />
-                {{ person.name }}
-              </span>
-            </div>
-            <!-- an older API sends only the names -->
-            <p v-else-if="item.participants.length" class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {{ t('approvals.participants') }}: {{ item.participants.join(', ') }}
-            </p>
-            <p v-if="item.description" class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ item.description }}</p>
-            <ApprovalProblem :problem="item.approval_problem" />
-          </div>
         </div>
 
-        <!-- as the admin panel's statuses: approve green ✓, reject red ✕, cancel red ⊖ (only their own) -->
-        <div class="mt-4 flex flex-wrap justify-end gap-2">
-          <button v-if="item.can_cancel" type="button" @click.stop="confirmCancel(item)" :disabled="offline"
-            :title="offline ? t('offline.needsConnection') : undefined"
-            :class="['inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-50', ACTION_BUTTON.cancel]">
-            <MinusCircleIcon class="h-4 w-4" aria-hidden="true" />
-            {{ t('schedule.cancelSchedule') }}
-          </button>
-          <button type="button" @click.stop="openDialog(item, 'reject')" :disabled="offline" :title="offline ? t('offline.needsConnection') : undefined"
-            :class="['inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition disabled:opacity-50', ACTION_BUTTON.reject]">
-            <XCircleIcon class="h-4 w-4" aria-hidden="true" />
-            {{ t('approvals.reject') }}
-          </button>
-          <button type="button" @click.stop="openDialog(item, 'approve')" :disabled="offline || !!item.approval_problem"
-            :title="offline ? t('offline.needsConnection') : item.approval_problem ?? undefined"
-            :class="['inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition disabled:opacity-50', ACTION_BUTTON.approve]">
-            <CheckCircleIcon class="h-4 w-4" aria-hidden="true" />
-            {{ t('approvals.approve') }}
-          </button>
+        <!-- slots (shifts) of the day: empty ones in red, so a gap shows at once -->
+        <div v-if="day.slots.length" class="flex flex-wrap gap-2">
+          <component :is="slotLinked(slot) ? 'button' : 'span'" v-for="slot in day.slots" :key="slot.id"
+            :type="slotLinked(slot) ? 'button' : undefined" @click="slotLinked(slot) && open(slot.schedule_id!)"
+            :title="slotTitle(slot)"
+            :class="['inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', slotClass(slot)]">
+            <component :is="slot.status ? STATUS_STYLE[slot.status].icon : ExclamationCircleIcon" class="h-3.5 w-3.5" aria-hidden="true" />
+            <span v-if="manySlotTypes" class="h-2 w-2 rounded-full" :style="{ backgroundColor: slot.schedule_type?.color || '#94a3b8' }"></span>
+            {{ timeRange(slot.start, slot.end) }}
+            <span class="opacity-80">{{ slot.capacity ? `${slot.people}/${slot.capacity}` : slot.people }}</span>
+          </component>
         </div>
-      </li>
-    </ul>
 
+        <ul v-if="day.pending.length" class="space-y-3">
+          <ApprovalCard v-for="item in day.pending" :key="item.id" :item="item" :when="timeOf(item)"
+            :linked="canViewDetails" :offline="offline"
+            @open="open(item.id)" @cancel="confirmCancel(item)" @decide="(action) => openDialog(item, action)" />
+        </ul>
+      </section>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CheckCircleIcon, MinusCircleIcon, XCircleIcon } from '@heroicons/vue/20/solid'
-import { t } from '../i18n'
-import { schedulesApi, type PendingSchedule } from '../api/schedules'
+import { CalendarDaysIcon, ExclamationCircleIcon, UsersIcon } from '@heroicons/vue/20/solid'
+import { intlLocale, t } from '../i18n'
+import { schedulesApi, type ApprovalSlot, type ApprovalsOverview, type PendingSchedule } from '../api/schedules'
 import { apiErrorMessage, isNetworkError } from '../utils/apiError'
 import { useToastStore } from '../stores/toast'
 import { useDialogStore } from '../stores/dialog'
 import { useBadgesStore } from '../stores/badges'
 import { useAuthStore } from '../stores/auth'
 import { useConnectionStore } from '../stores/connection'
-import { formatPeriod } from '../utils/datetime'
-import ApprovalProblem from '../components/common/ApprovalProblem.vue'
-import UserAvatar from '../components/common/UserAvatar.vue'
-import { ACTION_BUTTON } from '../utils/statusStyle'
+import { formatPeriod, formatServerDateTime, toInputDate } from '../utils/datetime'
+import ApprovalCard from '../components/ApprovalCard.vue'
+import ApprovalFilters from '../components/ApprovalFilters.vue'
+import { STATUS_STYLE } from '../utils/statusStyle'
 
 const router = useRouter()
 const toast = useToastStore()
@@ -106,18 +97,44 @@ const canViewDetails = useAuthStore().can('view_schedule')
 // deciding needs the server
 const connection = useConnectionStore()
 const offline = computed(() => connection.status === 'offline')
-// participants are decided with their schedule (they share its status)
-const items = ref<PendingSchedule[]>([])
-const total = computed(() => items.value.length)
+
+const overview = ref<ApprovalsOverview | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
+
+// the chosen types, kept on the device (none = every type they manage)
+const TYPES_KEY = 'approvalsTypes'
+const savedTypes = (): number[] => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TYPES_KEY) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((id) => Number.isInteger(id)) : []
+  } catch {
+    return []
+  }
+}
+const types = ref<number[]>(savedTypes())
+watch(types, (value) => {
+  try {
+    localStorage.setItem(TYPES_KEY, JSON.stringify(value))
+  } catch {
+    /* storage unavailable */
+  }
+  load()
+})
 
 const load = async () => {
   loading.value = true
   error.value = null
   try {
-    items.value = await schedulesApi.fetchPending()
-    badges.pendingApprovals = total.value
+    const data = await schedulesApi.fetchApprovals(types.value)
+    // a type they no longer manage: forget it (the watcher loads again without it)
+    const known = types.value.filter((id) => data.types.some((type) => type.id === id))
+    if (known.length !== types.value.length) {
+      types.value = known
+      return
+    }
+    overview.value = data
+    badges.pendingApprovals = data.pending_total
   } catch (e) {
     error.value = apiErrorMessage(e, t('approvals.loadFailed'))
   } finally {
@@ -125,9 +142,50 @@ const load = async () => {
   }
 }
 
-// in shelter time, like the admin panel (see utils/datetime)
+// ---- how days, times and slots read (shelter time, see utils/datetime)
+
+/** "Today, Wed 9 Dec" / "Tomorrow, …" / "Fri 11 Dec": the days start with the server's today, in a row. */
+const dayLabel = (date: string, index: number) => {
+  const label = new Intl.DateTimeFormat(intlLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+    .format(new Date(`${date}T12:00:00Z`))
+  if (index === 0) return `${t('approvals.today')}, ${label}`
+  if (index === 1) return `${t('approvals.tomorrow')}, ${label}`
+  return label
+}
+
+const countClass = (count: number) => (count ? 'text-slate-600 dark:text-slate-300' : 'text-danger-600 dark:text-danger-400')
+
 const period = (item: { start: string; end: string | null; all_day: boolean }) =>
   formatPeriod(item.start, item.end, item.all_day, t('approvals.allDay'))
+
+const time = (value: string) => formatServerDateTime(value, { timeStyle: 'short' })
+const timeRange = (start: string, end: string | null) => (end ? `${time(start)} – ${time(end)}` : time(start))
+
+/** Under its day's heading: only the hours, unless it runs over more days. */
+const timeOf = (item: PendingSchedule) => {
+  const sameDay = !item.end || toInputDate(item.start) === toInputDate(item.end)
+  if (!sameDay) return period(item)
+  return item.all_day ? t('approvals.allDay') : timeRange(item.start, item.end)
+}
+
+const manySlotTypes = computed(() => (overview.value?.types.filter((type) => type.uses_slots).length ?? 0) > 1)
+
+const slotLinked = (slot: ApprovalSlot) => canViewDetails && slot.schedule_id !== null
+const slotClass = (slot: ApprovalSlot) => [
+  slot.status ? STATUS_STYLE[slot.status].badge : 'border border-danger-300 text-danger-700 dark:border-danger-800 dark:text-danger-400',
+  slotLinked(slot) ? 'hover:opacity-80' : '',
+]
+const slotTitle = (slot: ApprovalSlot) => [
+  slot.schedule_type?.name,
+  slot.comment,
+  slot.status ? t(`status.${slot.status}`) : t('approvals.slotEmpty'),
+].filter(Boolean).join(' · ')
+
+// ---- actions
+
+const open = (id: number) => {
+  if (canViewDetails) router.push({ name: 'ScheduleDetail', params: { id } })
+}
 
 /** Confirm the decision in the app's dialog, with an optional message for the internal note. */
 const openDialog = (item: PendingSchedule, action: 'approve' | 'reject') => {
@@ -149,14 +207,11 @@ const openDialog = (item: PendingSchedule, action: 'approve' | 'reject') => {
         // bad connection: keep the dialog (and the typed message) open to try again
         if (isNetworkError(e)) throw e
       }
-      // one decision can unblock others (someone who may go alone is now approved): reload all
+      // one decision can unblock others (someone who may go alone is now approved) and changes
+      // the day's counts: reload all
       await load()
     },
   })
-}
-
-const open = (item: PendingSchedule) => {
-  if (canViewDetails) router.push({ name: 'ScheduleDetail', params: { id: item.id } })
 }
 
 /** The approver's own schedule: cancel it from here, as from its page (no message is kept). */

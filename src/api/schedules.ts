@@ -115,6 +115,8 @@ export interface PrimaryWeekDay {
 export interface PrimaryWeek {
   type: { id: number; name: string; color: string | null } | null;
   days: PrimaryWeekDay[];
+  /** false: this person only sees approved schedules there (e.g. an Externo): no requests, no 'pending' day */
+  shows_pending?: boolean;
 }
 
 export interface ScheduleSlot {
@@ -170,6 +172,41 @@ export interface PendingSchedule {
   approval_problem?: string | null;
   /** the approver's own schedule, not started yet: they may cancel it from the list */
   can_cancel?: boolean;
+}
+
+/** A slot (shift) of a day on the approvals screen, with how it is filled. */
+export interface ApprovalSlot {
+  id: number;
+  start: string;
+  end: string;
+  comment: string | null;
+  /** null = no limit */
+  capacity: number | null;
+  people: number;
+  /** null = nobody took it yet */
+  status: 'pending' | 'approved' | null;
+  schedule_id: number | null;
+  schedule_type: { id: number; name: string; color: string | null } | null;
+}
+
+export interface ApprovalsDay {
+  /** "YYYY-MM-DD", shelter time */
+  date: string;
+  /** what is already approved on the day (approved and completed) */
+  approved: { schedules: number; people: number };
+  pending: PendingSchedule[];
+  slots: ApprovalSlot[];
+}
+
+export interface ApprovalsOverview {
+  /** the types the approver manages: what the screen filters on */
+  types: { id: number; name: string; color: string | null; uses_slots: boolean }[];
+  /** everything pending, whatever the filter (the menu's badge) */
+  pending_total: number;
+  /** pending schedules that already started */
+  past: PendingSchedule[];
+  /** today and the next 13 days, then any later day with something pending */
+  days: ApprovalsDay[];
 }
 
 export interface ScheduleFilters {
@@ -280,6 +317,12 @@ export const schedulesApi = {
    * The approver's work list: schedules waiting for a decision, soonest first. Participants are
    * decided with their schedule (they share its status).
    */
+  /** The approvals screen, day by day; `types` narrows it to some types (empty = all they manage). */
+  async fetchApprovals(types: number[] = []): Promise<ApprovalsOverview> {
+    const response = await axiosInstance.get('/admin/schedules/approvals', { params: { types } });
+    return response.data.data;
+  },
+
   async fetchPending(panel = 'admin'): Promise<PendingSchedule[]> {
     const response = await axiosInstance.get(`/${panel}/schedules/pending`);
     return response.data.data ?? [];
