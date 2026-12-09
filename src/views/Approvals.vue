@@ -25,11 +25,18 @@
           <span class="h-px flex-1 bg-danger-200 dark:bg-danger-900"></span>
           <span class="shrink-0 text-sm font-semibold text-danger-700 dark:text-danger-400">{{ overview.past.length }}</span>
         </div>
-        <ul class="space-y-3">
-          <ApprovalCard v-for="item in overview.past" :key="item.id" :item="item" :when="period(item)"
-            :linked="canViewDetails" :offline="offline"
-            @open="open(item.id)" @cancel="confirmCancel(item)" @decide="(action) => openDialog(item, action)" />
-        </ul>
+        <div v-for="group in pastGroups" :key="group.type?.id ?? 0" class="space-y-2">
+          <div v-if="group.type" class="flex items-center gap-2 pl-1">
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ backgroundColor: group.type.color || '#94a3b8' }"></span>
+            <span class="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">{{ group.type.name }}</span>
+            <span class="h-px flex-1 border-t border-dashed border-slate-200 dark:border-slate-700"></span>
+          </div>
+          <ul class="space-y-3">
+            <ApprovalCard v-for="item in group.pending" :key="item.id" :item="item" :when="period(item)"
+              :linked="canViewDetails" :offline="offline"
+              @open="open(item.id)" @cancel="confirmCancel(item)" @decide="(action) => openDialog(item, action)" />
+          </ul>
+        </div>
       </section>
 
       <!-- each day: what is already approved on it (red when nothing), its slots and what waits -->
@@ -48,24 +55,42 @@
           </span>
         </div>
 
-        <!-- slots (shifts) of the day: empty ones in red, so a gap shows at once -->
-        <div v-if="day.slots.length" class="flex flex-wrap gap-2">
-          <component :is="slotLinked(slot) ? 'button' : 'span'" v-for="slot in day.slots" :key="slot.id"
-            :type="slotLinked(slot) ? 'button' : undefined" @click="slotLinked(slot) && open(slot.schedule_id!)"
-            :title="slotTitle(slot)"
-            :class="['inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', slotClass(slot)]">
-            <component :is="slot.status ? STATUS_STYLE[slot.status].icon : ExclamationCircleIcon" class="h-3.5 w-3.5" aria-hidden="true" />
-            <span v-if="manySlotTypes" class="h-2 w-2 rounded-full" :style="{ backgroundColor: slot.schedule_type?.color || '#94a3b8' }"></span>
-            {{ timeRange(slot.start, slot.end) }}
-            <span class="opacity-80">{{ slot.capacity ? `${slot.people}/${slot.capacity}` : slot.people }}</span>
-          </component>
-        </div>
+        <!-- one block per type when several are shown (a type line with its own counts), else the day as is -->
+        <div v-for="group in dayGroups(day)" :key="group.type?.id ?? 0" class="space-y-2">
+          <div v-if="group.type" class="flex items-center gap-2 pl-1">
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ backgroundColor: group.type.color || '#94a3b8' }"></span>
+            <span class="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">{{ group.type.name }}</span>
+            <span class="h-px flex-1 border-t border-dashed border-slate-200 dark:border-slate-700"></span>
+            <span v-if="group.approved" class="flex shrink-0 items-center gap-2.5 text-xs font-semibold"
+              :title="t('approvals.approvedCount', { schedules: group.approved.schedules, people: group.approved.people })">
+              <span :class="['inline-flex items-center gap-1', countClass(group.approved.schedules)]">
+                <CalendarDaysIcon class="h-3.5 w-3.5" aria-hidden="true" />{{ group.approved.schedules }}
+              </span>
+              <span :class="['inline-flex items-center gap-1', countClass(group.approved.people)]">
+                <UsersIcon class="h-3.5 w-3.5" aria-hidden="true" />{{ group.approved.people }}
+              </span>
+            </span>
+          </div>
 
-        <ul v-if="day.pending.length" class="space-y-3">
-          <ApprovalCard v-for="item in day.pending" :key="item.id" :item="item" :when="timeOf(item)"
-            :linked="canViewDetails" :offline="offline"
-            @open="open(item.id)" @cancel="confirmCancel(item)" @decide="(action) => openDialog(item, action)" />
-        </ul>
+          <!-- slots (shifts): empty ones in red, so a gap shows at once -->
+          <div v-if="group.slots.length" class="flex flex-wrap gap-2">
+            <component :is="slotLinked(slot) ? 'button' : 'span'" v-for="slot in group.slots" :key="slot.id"
+              :type="slotLinked(slot) ? 'button' : undefined" @click="slotLinked(slot) && open(slot.schedule_id!)"
+              :title="slotTitle(slot)"
+              :class="['inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', slotClass(slot)]">
+              <component :is="slot.status ? STATUS_STYLE[slot.status].icon : ExclamationCircleIcon" class="h-3.5 w-3.5" aria-hidden="true" />
+              <span v-if="!group.type && manySlotTypes" class="h-2 w-2 rounded-full" :style="{ backgroundColor: slot.schedule_type?.color || '#94a3b8' }"></span>
+              {{ timeRange(slot.start, slot.end) }}
+              <span class="opacity-80">{{ slot.capacity ? `${slot.people}/${slot.capacity}` : slot.people }}</span>
+            </component>
+          </div>
+
+          <ul v-if="group.pending.length" class="space-y-3">
+            <ApprovalCard v-for="item in group.pending" :key="item.id" :item="item" :when="timeOf(item)"
+              :linked="canViewDetails" :offline="offline"
+              @open="open(item.id)" @cancel="confirmCancel(item)" @decide="(action) => openDialog(item, action)" />
+          </ul>
+        </div>
       </section>
     </template>
   </div>
@@ -76,7 +101,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { CalendarDaysIcon, ExclamationCircleIcon, UsersIcon } from '@heroicons/vue/20/solid'
 import { intlLocale, t } from '../i18n'
-import { schedulesApi, type ApprovalSlot, type ApprovalsOverview, type PendingSchedule } from '../api/schedules'
+import { schedulesApi, type ApprovalSlot, type ApprovalsDay, type ApprovalsOverview, type PendingSchedule } from '../api/schedules'
 import { apiErrorMessage, isNetworkError } from '../utils/apiError'
 import { useToastStore } from '../stores/toast'
 import { useDialogStore } from '../stores/dialog'
@@ -167,6 +192,49 @@ const timeOf = (item: PendingSchedule) => {
   if (!sameDay) return period(item)
   return item.all_day ? t('approvals.allDay') : timeRange(item.start, item.end)
 }
+
+// ---- one block per schedule type, so the types don't mix
+
+type TypeInfo = ApprovalsOverview['types'][number]
+interface Group {
+  /** null: a single block with no type line (only one type on screen) */
+  type: TypeInfo | null
+  approved: { schedules: number; people: number } | null
+  slots: ApprovalSlot[]
+  pending: PendingSchedule[]
+}
+
+const typesById = computed(() => new Map((overview.value?.types ?? []).map((type) => [type.id, type])))
+
+/** Every shown type gets its line on every day (an empty one is how a gap shows); one type: no line. */
+const dayGroups = (day: ApprovalsDay): Group[] => {
+  const byType = day.approved_by_type ?? []
+  if (byType.length < 2) {
+    return [{ type: null, approved: null, slots: day.slots, pending: day.pending }]
+  }
+  return byType.map(({ type_id, schedules, people }) => ({
+    type: typesById.value.get(type_id) ?? null,
+    approved: { schedules, people },
+    slots: day.slots.filter((slot) => slot.schedule_type?.id === type_id),
+    pending: day.pending.filter((item) => item.schedule_type?.id === type_id),
+  }))
+}
+
+/** The late ones, by type (only the types that have some; one type: no line). */
+const pastGroups = computed<Group[]>(() => {
+  const past = overview.value?.past ?? []
+  const ids = [...new Set(past.map((item) => item.schedule_type?.id ?? 0))]
+  if (ids.length < 2) return [{ type: null, approved: null, slots: [], pending: past }]
+  const order = (id: number) => (overview.value?.types ?? []).findIndex((type) => type.id === id)
+  return ids
+    .sort((a, b) => order(a) - order(b))
+    .map((id) => ({
+      type: typesById.value.get(id) ?? null,
+      approved: null,
+      slots: [],
+      pending: past.filter((item) => (item.schedule_type?.id ?? 0) === id),
+    }))
+})
 
 const manySlotTypes = computed(() => (overview.value?.types.filter((type) => type.uses_slots).length ?? 0) > 1)
 

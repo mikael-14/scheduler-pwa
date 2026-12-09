@@ -2,6 +2,7 @@
   <!-- a tap on the card opens the schedule (everything else is done there); the buttons only decide -->
   <li :role="linked ? 'link' : undefined" :tabindex="linked ? 0 : undefined"
     @click="linked && emit('open')" @keydown.enter.self="linked && emit('open')"
+    :style="{ borderLeftWidth: '4px', borderLeftColor: item.schedule_type?.color || '#94a3b8' }"
     :class="['page-card border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900', linked ? 'cursor-pointer transition hover:border-slate-300 dark:hover:border-slate-700' : '']">
     <div class="flex items-start gap-3">
       <!-- the owner's photo, with the type's colour on its corner -->

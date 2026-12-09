@@ -194,6 +194,8 @@ export interface ApprovalsDay {
   date: string;
   /** what is already approved on the day (approved and completed) */
   approved: { schedules: number; people: number };
+  /** the same, for each type shown (zeros included), in the types' order */
+  approved_by_type?: { type_id: number; schedules: number; people: number }[];
   pending: PendingSchedule[];
   slots: ApprovalSlot[];
 }
