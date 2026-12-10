@@ -9,6 +9,8 @@ export interface ScheduleParticipant {
   user_id: number;
   name?: string | null;
   avatar_url?: string | null;
+  /** deactivated or rejected account: still shown on the schedules it is on, marked */
+  inactive?: boolean;
   status?: ScheduleStatus;
   description?: string | null;
   /** the schedule's owner (or an admin), once it started: this person did not come */
@@ -28,10 +30,10 @@ export interface Schedule {
   user_id: number;
   schedule_type_id: number;
   schedule_type: { id: number; name: string; color: string | null; all_day: boolean; range: boolean } | null;
-  user: { id: number; name: string; avatar_url?: string | null } | null;
+  user: { id: number; name: string; avatar_url?: string | null; inactive?: boolean } | null;
   schedule_users: ScheduleParticipant[];
   /** who cancelled their attendance (or was taken off): shown as cancelled, never counted */
-  cancelled_users?: { id: number; user_id: number; name?: string | null; avatar_url?: string | null; cancelled_at?: string | null }[];
+  cancelled_users?: { id: number; user_id: number; name?: string | null; avatar_url?: string | null; inactive?: boolean; cancelled_at?: string | null }[];
   /** what the signed-in user may do with it */
   can: {
     /** cancel: its creator, before it starts (there is no delete outside the admin panel) */
@@ -142,7 +144,7 @@ export interface ScheduleSlot {
 /** The choices of the schedule form (GET /schedules/form-options). */
 export interface ScheduleFormOptions {
   types: ScheduleTypeOption[];
-  people: { id: number; name: string; avatar_url?: string | null }[];
+  people: { id: number; name: string; avatar_url?: string | null; inactive?: boolean }[];
   statuses: { value: ScheduleStatus; label: string }[];
   /** all_day: may book whole-day schedules (no hours), on types that allow them.
    *  book_for_others, hand_over, past_dates and internal_note: only on the types marked `managed` */
@@ -155,7 +157,13 @@ export interface SchedulePerson {
   id: number;
   name: string;
   avatar_url?: string | null;
+  /** deactivated or rejected account */
+  inactive?: boolean;
 }
+
+/** A person's name for plain-text places (lists, messages, calendar titles): "Name (Inactive)". */
+export const personName = (name: string | null | undefined, inactive: boolean | undefined, inactiveLabel: string): string =>
+  name ? (inactive ? `${name} (${inactiveLabel})` : name) : ''
 
 export interface PendingSchedule {
   id: number;
@@ -166,6 +174,8 @@ export interface PendingSchedule {
   status: string;
   user: SchedulePerson | null;
   schedule_type: { id: number; name: string; color: string | null } | null;
+  /** the slot (shift) it is booked on (null = none; missing from an older API) */
+  slot_id?: number | null;
   /** names only (kept for older app versions) */
   participants: string[];
   /** the same people with their photos (missing from an older API) */

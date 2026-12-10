@@ -129,7 +129,7 @@ import { useAuthStore } from '../stores/auth'
 import { useBadgesStore } from '../stores/badges'
 import { useConnectionStore } from '../stores/connection'
 import { notificationsApi, type AppNotification } from '../api/notifications'
-import { schedulesApi, type Schedule } from '../api/schedules'
+import { personName, schedulesApi, type Schedule } from '../api/schedules'
 import { apiErrorMessage } from '../utils/apiError'
 import { formatServerDateTime, toInputDate } from '../utils/datetime'
 import { currentWindow } from '../utils/offlineSync'
@@ -290,8 +290,9 @@ function relative(iso: string): string {
 function companions(schedule: Schedule): string {
   const me = authStore.user?.id
   const names = [
-    schedule.user && schedule.user.id !== me ? schedule.user.name : null,
-    ...schedule.schedule_users.filter((participant) => participant.user_id !== me).map((participant) => participant.name),
+    schedule.user && schedule.user.id !== me ? personName(schedule.user.name, schedule.user.inactive, t('common.inactive')) : null,
+    ...schedule.schedule_users.filter((participant) => participant.user_id !== me)
+      .map((participant) => personName(participant.name, participant.inactive, t('common.inactive'))),
   ].filter(Boolean) as string[]
   return names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ')
 }

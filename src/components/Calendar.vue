@@ -145,7 +145,7 @@ import { CALENDAR_TIMEZONE, dateToInput } from '../utils/datetime'
 import { loadCalendarOptions, savedCalendarHours, savedCalendarFilterOptions, NO_FILTER_OPTIONS, type CalendarHours, type CalendarFilterOptions } from '../utils/scheduleRules'
 import { saveCalendarFilters, savedCalendarFilters, withKnownChoices, type CalendarFilters as Filters } from '../utils/calendarFilters'
 import { CALENDAR_VIEWS, calendarViewSettings } from '../utils/calendarViews'
-import type { Schedule } from '../api/schedules'
+import { personName, type Schedule } from '../api/schedules'
 
 const toast = useToastStore()
 const router = useRouter()
@@ -232,7 +232,8 @@ function toCalendarEvent(schedule: Schedule) {
     id: String(schedule.id),
     // ⚠️ waiting for an experienced volunteer to join
     title: (schedule.needs_independent ? '⚠️ ' : '')
-      + [schedule.schedule_type?.name ?? t('calendar.scheduledEvent'), schedule.user?.name].filter(Boolean).join(' · '),
+      + [schedule.schedule_type?.name ?? t('calendar.scheduledEvent'), personName(schedule.user?.name, schedule.user?.inactive, t('common.inactive'))]
+        .filter(Boolean).join(' · '),
     start: schedule.start,
     end: end ?? undefined,
     allDay: schedule.all_day,

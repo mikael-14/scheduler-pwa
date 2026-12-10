@@ -14,6 +14,7 @@
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold text-slate-900 dark:text-white">
           {{ item.user?.name ?? t('approvals.unknownUser') }}
+          <InactiveBadge v-if="item.user?.inactive" class="align-middle" />
           <span class="font-normal text-slate-500 dark:text-slate-400">· {{ item.schedule_type?.name }}</span>
         </p>
         <p class="text-sm text-slate-600 dark:text-slate-300">{{ when }}</p>
@@ -23,6 +24,7 @@
             class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 py-0.5 pl-0.5 pr-2 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
             <UserAvatar :name="person.name" :src="person.avatar_url" size="h-5 w-5" />
             {{ person.name }}
+            <InactiveBadge v-if="person.inactive" />
           </span>
         </div>
         <p v-if="item.description" class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ item.description }}</p>
@@ -63,6 +65,7 @@ import type { PendingSchedule } from '../api/schedules'
 import { ACTION_BUTTON } from '../utils/statusStyle'
 import ApprovalProblem from './common/ApprovalProblem.vue'
 import UserAvatar from './common/UserAvatar.vue'
+import InactiveBadge from './common/InactiveBadge.vue'
 
 /** One schedule waiting for a decision. `when`: its time as the list shows it (the day may be in the heading). */
 defineProps<{ item: PendingSchedule; when: string; linked: boolean; offline: boolean }>()

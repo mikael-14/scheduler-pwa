@@ -4,6 +4,7 @@
       class="flex w-full items-center gap-2 rounded-lg border border-slate-300 bg-white p-2 text-left text-sm font-normal text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
       <UserAvatar :name="selected.name" :src="selected.avatar_url" size="h-5 w-5" />
       <span class="min-w-0 flex-1 truncate">{{ selected.label }}</span>
+      <InactiveBadge v-if="'inactive' in selected && selected.inactive" />
       <ChevronUpDownIcon class="h-4 w-4 shrink-0 text-slate-400" />
     </button>
 
@@ -21,6 +22,7 @@
               option.id === modelValue ? 'text-primary-700 dark:text-primary-300' : 'text-slate-900 dark:text-white']">
             <UserAvatar :name="option.name" :src="option.avatar_url" />
             <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
+            <InactiveBadge v-if="'inactive' in option && option.inactive" />
             <CheckIcon v-if="option.id === modelValue" class="h-4 w-4 shrink-0" />
           </button>
         </li>
@@ -35,8 +37,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { onClickOutside } from '@vueuse/core'
 import { CheckIcon, ChevronUpDownIcon } from '@heroicons/vue/20/solid'
 import UserAvatar from './UserAvatar.vue'
+import InactiveBadge from './InactiveBadge.vue'
 
-type Person = { id: number; name: string; avatar_url?: string | null }
+/** inactive: deactivated or rejected, listed only while already chosen (editing), marked */
+type Person = { id: number; name: string; avatar_url?: string | null; inactive?: boolean }
 
 /** A person picker that shows each one's photo (a native <select> cannot). `null` = the `none` choice. */
 const props = defineProps<{

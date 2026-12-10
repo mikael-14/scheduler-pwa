@@ -72,21 +72,45 @@
             </span>
           </div>
 
-          <!-- slots (shifts): empty ones in red, so a gap shows at once -->
-          <div v-if="group.slots.length" class="flex flex-wrap gap-2">
-            <component :is="slotLinked(slot) ? 'button' : 'span'" v-for="slot in group.slots" :key="slot.id"
-              :type="slotLinked(slot) ? 'button' : undefined" @click="slotLinked(slot) && open(slot.schedule_id!)"
-              :title="slotTitle(slot)"
-              :class="['inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', slotClass(slot)]">
-              <component :is="slot.status ? STATUS_STYLE[slot.status].icon : ExclamationCircleIcon" class="h-3.5 w-3.5" aria-hidden="true" />
-              <span v-if="!group.type && manySlotTypes" class="h-2 w-2 rounded-full" :style="{ backgroundColor: slot.schedule_type?.color || '#94a3b8' }"></span>
-              {{ timeRange(slot.start, slot.end) }}
-              <span class="opacity-80">{{ slot.capacity ? `${slot.people}/${slot.capacity}` : slot.people }}</span>
-            </component>
-          </div>
+          <!-- slots (shifts) in time order: one with something to decide heads its cards, the ones
+               in between (nothing waiting) sit side by side as chips -->
+          <template v-for="(part, partIndex) in slotParts(group)" :key="part.slot?.id ?? `chips-${partIndex}`">
+            <div v-if="!part.slot" class="flex flex-wrap gap-2">
+              <component :is="slotLinked(chip) ? 'button' : 'span'" v-for="chip in part.chips" :key="chip.id"
+                :type="slotLinked(chip) ? 'button' : undefined" @click="slotLinked(chip) && open(chip.schedule_id!)"
+                :title="slotTitle(chip)"
+                :class="['inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', slotClass(chip)]">
+                <component :is="slotIcon(chip)" class="h-3.5 w-3.5" aria-hidden="true" />
+                <span v-if="!group.type && manySlotTypes" class="h-2 w-2 rounded-full" :style="{ backgroundColor: chip.schedule_type?.color || '#94a3b8' }"></span>
+                {{ timeRange(chip.start, chip.end) }}
+                <span class="opacity-80">{{ slotPeople(chip) }}</span>
+              </component>
+            </div>
 
-          <ul v-if="group.pending.length" class="space-y-3">
-            <ApprovalCard v-for="item in group.pending" :key="item.id" :item="item" :when="timeOf(item)"
+            <div v-else class="space-y-2">
+              <div class="flex items-center gap-2">
+                <component :is="slotLinked(part.slot) ? 'button' : 'span'"
+                  :type="slotLinked(part.slot) ? 'button' : undefined" @click="slotLinked(part.slot) && open(part.slot.schedule_id!)"
+                  :title="slotTitle(part.slot)"
+                  :class="['inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold', slotClass(part.slot)]">
+                  <component :is="slotIcon(part.slot)" class="h-3.5 w-3.5" aria-hidden="true" />
+                  <span v-if="!group.type && manySlotTypes" class="h-2 w-2 rounded-full" :style="{ backgroundColor: part.slot.schedule_type?.color || '#94a3b8' }"></span>
+                  {{ timeRange(part.slot.start, part.slot.end) }}
+                  <span class="opacity-80">· {{ slotPeople(part.slot) }}</span>
+                </component>
+                <span class="h-px flex-1 bg-slate-100 dark:bg-slate-800"></span>
+              </div>
+              <ul class="ml-3 space-y-3 border-l-2 border-slate-200 pl-3 dark:border-slate-700">
+                <ApprovalCard v-for="item in part.pending" :key="item.id" :item="item" :when="timeOf(item)"
+                  :linked="canViewDetails" :offline="offline"
+                  @open="open(item.id)" @cancel="confirmCancel(item)" @decide="(action) => openDialog(item, action)" />
+              </ul>
+            </div>
+          </template>
+
+          <!-- what is not on one of the slots shown -->
+          <ul v-if="unslotted(group).length" class="space-y-3">
+            <ApprovalCard v-for="item in unslotted(group)" :key="item.id" :item="item" :when="timeOf(item)"
               :linked="canViewDetails" :offline="offline"
               @open="open(item.id)" @cancel="confirmCancel(item)" @decide="(action) => openDialog(item, action)" />
           </ul>
@@ -99,7 +123,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CalendarDaysIcon, ExclamationCircleIcon, UsersIcon } from '@heroicons/vue/20/solid'
+import { CalendarDaysIcon, CheckCircleIcon, ClockIcon, ExclamationCircleIcon, UsersIcon } from '@heroicons/vue/20/solid'
 import { intlLocale, t } from '../i18n'
 import { schedulesApi, type ApprovalSlot, type ApprovalsDay, type ApprovalsOverview, type PendingSchedule } from '../api/schedules'
 import { apiErrorMessage, isNetworkError } from '../utils/apiError'
@@ -238,9 +262,38 @@ const pastGroups = computed<Group[]>(() => {
 
 const manySlotTypes = computed(() => (overview.value?.types.filter((type) => type.uses_slots).length ?? 0) > 1)
 
+/** A run of slots with nothing to decide (chips), or one slot with the cards waiting on it. */
+type SlotPart = { slot: null; chips: ApprovalSlot[]; pending: [] } | { slot: ApprovalSlot; chips: []; pending: PendingSchedule[] }
+
+const slotParts = (group: Group): SlotPart[] => {
+  const parts: SlotPart[] = []
+  for (const slot of group.slots) {
+    const pending = group.pending.filter((item) => item.slot_id === slot.id)
+    const last = parts[parts.length - 1]
+    if (pending.length) parts.push({ slot, chips: [], pending })
+    else if (last && !last.slot) last.chips.push(slot)
+    else parts.push({ slot: null, chips: [slot], pending: [] })
+  }
+  return parts
+}
+
+/** The cards not on one of the group's slots: after the slots. */
+const unslotted = (group: Group) => {
+  const ids = new Set(group.slots.map((slot) => slot.id))
+  return group.pending.filter((item) => item.slot_id == null || !ids.has(item.slot_id))
+}
+
 const slotLinked = (slot: ApprovalSlot) => canViewDetails && slot.schedule_id !== null
+const slotPeople = (slot: ApprovalSlot) => (slot.capacity ? `${slot.people}/${slot.capacity}` : slot.people)
+// green once someone is approved; only waiting: neutral (the cards already show it); nobody: a faint red
+const slotIcon = (slot: ApprovalSlot) =>
+  slot.status === 'approved' ? CheckCircleIcon : slot.status === 'pending' ? ClockIcon : ExclamationCircleIcon
 const slotClass = (slot: ApprovalSlot) => [
-  slot.status ? STATUS_STYLE[slot.status].badge : 'border border-danger-300 text-danger-700 dark:border-danger-800 dark:text-danger-400',
+  slot.status === 'approved'
+    ? STATUS_STYLE.approved.badge
+    : slot.status === 'pending'
+      ? 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'
+      : 'border border-danger-200 text-danger-500 dark:border-danger-900 dark:text-danger-400',
   slotLinked(slot) ? 'hover:opacity-80' : '',
 ]
 const slotTitle = (slot: ApprovalSlot) => [

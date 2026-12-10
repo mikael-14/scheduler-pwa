@@ -65,7 +65,9 @@
             <dd class="mt-1 flex items-center gap-2 text-sm text-slate-900 dark:text-white">
               <UserAvatar v-if="schedule.user" :name="schedule.user.name" :src="schedule.user.avatar_url" />
               <!-- a long name wraps in its own space: the button stays on the row -->
-              <span class="min-w-0 flex-1 break-words">{{ schedule.user?.name ?? '—' }}</span>
+              <span class="min-w-0 flex-1 break-words">{{ schedule.user?.name ?? '—' }}
+                <InactiveBadge v-if="schedule.user?.inactive" class="ml-1 align-middle" />
+              </span>
               <!-- about the whole schedule: cancel it (before the start), or the owner did not come (after) -->
               <span v-if="online && (schedule.can.cancel || schedule.can.not_shown)" class="flex shrink-0 gap-2 whitespace-nowrap">
                 <button v-if="schedule.can.not_shown" type="button" @click="notShown"
@@ -88,6 +90,7 @@
                 class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 py-0.5 pl-0.5 pr-2 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 <UserAvatar :name="participant.name ?? '?'" :src="participant.avatar_url" size="h-5 w-5" />
                 {{ participant.name ?? '?' }}
+                <InactiveBadge v-if="participant.inactive" />
                 <StatusBadge v-if="participant.status" :status="participant.status" compact />
                 <!-- the owner, once it started: this person did not come -->
                 <button v-if="participant.can_mark_not_shown && online" type="button" @click="participantNotShown(participant)"
@@ -125,6 +128,7 @@
                 class="inline-flex items-center gap-1.5 rounded-full bg-slate-50 py-0.5 pl-0.5 pr-2 text-xs text-slate-400 line-through opacity-75 dark:bg-slate-800/50 dark:text-slate-500">
                 <UserAvatar :name="person.name ?? '?'" :src="person.avatar_url" size="h-5 w-5" class="grayscale" />
                 {{ person.name ?? '?' }}
+                <InactiveBadge v-if="person.inactive" />
               </span>
             </dd>
           </div>
@@ -187,6 +191,7 @@ import { useAuthStore } from '../stores/auth'
 import StatusBadge from '../components/common/StatusBadge.vue'
 import ApprovalProblem from '../components/common/ApprovalProblem.vue'
 import UserAvatar from '../components/common/UserAvatar.vue'
+import InactiveBadge from '../components/common/InactiveBadge.vue'
 import AddToCalendar from '../components/common/AddToCalendar.vue'
 
 const route = useRoute()

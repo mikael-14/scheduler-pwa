@@ -139,7 +139,7 @@
       <!-- Owner: for people who may book for others (new) / hand a schedule over (edit) -->
       <div v-if="choosesOwner && !notesOnly" class="text-sm font-medium text-slate-700 dark:text-slate-300">
         <label for="schedule-owner">{{ t('schedule.owner') }}</label>
-        <PersonSelect id="schedule-owner" v-model="form.user_id" :people="options.people"
+        <PersonSelect id="schedule-owner" v-model="form.user_id" :people="ownerPeople"
           :none="{ label: t('schedule.ownerMe'), name: me?.name ?? t('schedule.ownerMe'), avatar_url: me?.avatar_url }"
           :search-placeholder="t('schedule.searchPeople')" :empty-text="t('schedule.nobodyFound')" />
         <FieldError :errors="errors.user_id" />
@@ -153,6 +153,7 @@
             class="inline-flex items-center gap-1.5 rounded-full bg-primary-50 py-1 pl-1 pr-2.5 text-xs font-medium text-primary-700 hover:bg-primary-100 dark:bg-primary-500/15 dark:text-primary-300">
             <UserAvatar :name="person.name" :src="person.avatar_url" size="h-5 w-5" />
             {{ person.name }}
+            <InactiveBadge v-if="person.inactive" />
             <XMarkIcon class="h-3.5 w-3.5" />
           </button>
         </div>
@@ -243,6 +244,7 @@ import { useAuthStore } from '../stores/auth'
 import FieldError from '../components/common/FieldError.vue'
 import PersonSelect from '../components/common/PersonSelect.vue'
 import UserAvatar from '../components/common/UserAvatar.vue'
+import InactiveBadge from '../components/common/InactiveBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -379,8 +381,19 @@ const fieldErrors = (field: 'start' | 'end') =>
 const limits = computed(() => inputLimits(type.value, form.all_day, !!options.value?.can.past_dates && onManagedType.value))
 
 const ownerId = computed(() => form.user_id)
+
+type FormPerson = ScheduleFormOptions['people'][number]
+// people already on the schedule being edited who are no longer offered (inactive: deactivated or
+// rejected). They stay shown, marked, until changed; once removed they cannot be picked again.
+const keptOwner = ref<FormPerson | null>(null)
+const keptParticipants = ref<FormPerson[]>([])
+const withKept = (kept: FormPerson[]) => {
+  const offered = options.value?.people ?? []
+  return [...offered, ...kept.filter((person) => !offered.some((option) => option.id === person.id))]
+}
+const ownerPeople = computed(() => withKept(keptOwner.value ? [keptOwner.value] : []))
 const selectedPeople = computed(() =>
-  (options.value?.people ?? []).filter((person) => form.participants.includes(person.id)))
+  withKept(keptParticipants.value).filter((person) => form.participants.includes(person.id)))
 const matchingPeople = computed(() => {
   const search = peopleSearch.value.trim().toLowerCase()
   return (options.value?.people ?? [])
@@ -474,6 +487,12 @@ async function load() {
       form.internal_note = schedule.internal_note ?? ''
       form.user_id = formOptions.can.hand_over ? schedule.user_id : null
       form.participants = schedule.schedule_users.map((participant) => participant.user_id)
+      keptOwner.value = schedule.user
+        ? { id: schedule.user.id, name: schedule.user.name, avatar_url: schedule.user.avatar_url, inactive: schedule.user.inactive }
+        : null
+      keptParticipants.value = schedule.schedule_users.map((participant) => ({
+        id: participant.user_id, name: participant.name ?? '?', avatar_url: participant.avatar_url, inactive: participant.inactive,
+      }))
       notesOpen.value = notesOnly.value || notesFilled.value
     } else {
       // a link can pick the type (e.g. a "nobody yet for Walks" alert), if it is still active
