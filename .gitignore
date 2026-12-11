@@ -10,3 +10,6 @@ src/**/*.js
 src/**/*.js.map
 *.bak
 icon-backup-green/*
+# local secrets (Vite reads them; never committed)
+.env.local
+.env.*.local
