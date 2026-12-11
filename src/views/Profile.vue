@@ -260,8 +260,15 @@ const updateProfile = async () => {
     }
     profile.currentPassword = ''
     if (changingEmail) {
-      // the new address must be confirmed before the app opens again
-      toast.success(t('verify.sentTo', { email: profile.email }))
+      const requested = profile.email.trim()
+      if (user.value?.email !== requested) {
+        // a confirmed email: the account keeps it until the link sent to the new address is opened
+        toast.success(t('profile.emailPending', { email: requested }))
+        profile.email = user.value?.email ?? ''
+        return
+      }
+      // an email never confirmed: the new one must be confirmed before the app opens again
+      toast.success(t('verify.sentTo', { email: requested }))
       router.replace({ name: 'VerifyEmail' })
       return
     }

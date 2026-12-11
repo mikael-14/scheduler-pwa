@@ -13,6 +13,7 @@ import { keepOfflineDataFresh } from './utils/offlineSync'
 import { t } from './i18n'
 import { listenForInstall } from './utils/install'
 import { keepAppUpToDate } from './utils/appVersion'
+import { isOwnSocialNonce, setPendingSocialToken } from './utils/socialLogin'
 
 const pinia = createPinia()
 
@@ -28,16 +29,24 @@ async function initializeApp() {
   // This runs before the router is created to ensure the auth state is ready.
   // The API hands the token over in the URL fragment so it never reaches a server log or a Referer header.
   const url = new URL(window.location.href)
-  const token = new URLSearchParams(url.hash.replace(/^#/, '')).get('token')
+  const fragment = new URLSearchParams(url.hash.replace(/^#/, ''))
+  const token = fragment.get('token')
 
   const authStore = useAuthStore()
 
   if (url.pathname === '/auth/callback' && token) {
-    // A new social sign-in replaces whatever session this device had
-    authStore.clear()
-    authStore.setToken(token)
-    // Clean the token from the URL; the router then sends the user to the right page
-    window.history.replaceState({}, document.title, '/')
+    if (isOwnSocialNonce(fragment.get('nonce'))) {
+      // A sign-in started on this device: it replaces whatever session this device had
+      authStore.clear()
+      authStore.setToken(token)
+      // Clean the token from the URL; the router then sends the user to the right page
+      window.history.replaceState({}, document.title, '/')
+    } else {
+      // Not started here (maybe a link with someone else's token): the callback screen names the
+      // account and asks before using it (utils/socialLogin). The token leaves the URL either way.
+      setPendingSocialToken(token)
+      window.history.replaceState({}, document.title, '/auth/callback')
+    }
   }
 
   if (authStore.isAuthenticated()) {

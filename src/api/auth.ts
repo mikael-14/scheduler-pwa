@@ -26,8 +26,9 @@ export const authApi = {
     return response.data;
   },
 
-  async getSocialRedirect(provider: 'facebook' | 'google') {
-    const response = await axiosInstance.get(`/auth/${provider}/redirect`);
+  /** The provider's sign-in address; `nonce` comes back with the token (utils/socialLogin). */
+  async getSocialRedirect(provider: 'facebook' | 'google', nonce: string) {
+    const response = await axiosInstance.get(`/auth/${provider}/redirect`, { params: { nonce } });
     return response.data;
   },
 
@@ -99,11 +100,15 @@ export const authApi = {
    * Confirms the email with the values of the emailed link (/verify-email?id&hash&expires&signature).
    * Works without being signed in: the signature is the proof.
    */
-  async verifyEmail(link: { id: string; hash: string; expires: string; signature: string }): Promise<string> {
-    const path = `/auth/email/verify/${encodeURIComponent(link.id)}/${encodeURIComponent(link.hash)}`;
-    const response = await axiosInstance.post(path, null, {
-      params: { expires: link.expires, signature: link.signature },
-    });
+  async verifyEmail(link: { id: string; hash: string; email?: string; expires: string; signature: string }): Promise<string> {
+    // The API checks the signature against the query exactly as it signed it: keys in that order
+    // (email only on an email change), each value encoded the way PHP's rawurlencode does
+    const query = (link.email ? [['email', link.email]] : [])
+      .concat([['expires', link.expires], ['signature', link.signature]])
+      .map(([key, value]) => `${key}=${rawUrlEncode(value)}`)
+      .join('&');
+    const path = `/auth/email/verify/${encodeURIComponent(link.id)}/${encodeURIComponent(link.hash)}?${query}`;
+    const response = await axiosInstance.post(path, null);
     return response.data.message;
   },
 
@@ -137,6 +142,11 @@ export interface DeviceSession {
 }
 
 /** The API answers { message, user } after a change: store the fresh user. */
+/** PHP's rawurlencode (RFC 3986): encodeURIComponent leaves !'()* as they are. */
+function rawUrlEncode(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
 function keepUser(fields: Partial<User>, language?: User['language']): User {
   const authStore = useAuthStore();
   const updated = {

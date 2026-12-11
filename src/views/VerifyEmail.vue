@@ -102,6 +102,8 @@ const inputClass = 'mt-1 block w-full rounded-lg border-slate-300 shadow-sm focu
 
 const query = (name: string) => (typeof route.query[name] === 'string' ? (route.query[name] as string) : '')
 const link = { id: query('id'), hash: query('hash'), expires: query('expires'), signature: query('signature') }
+// an email change: the new address, signed with the rest (the account takes it when this is opened)
+const newAddress = query('email')
 const fromLink = computed(() => Object.values(link).every(Boolean))
 
 // ---- the emailed link
@@ -111,7 +113,7 @@ const linkError = ref('')
 
 async function confirmLink() {
   try {
-    await authApi.verifyEmail(link)
+    await authApi.verifyEmail(newAddress ? { ...link, email: newAddress } : link)
     state.value = 'done'
     // the signed-in account here may be the one just confirmed: refresh what the app knows
     if (authStore.isAuthenticated()) {

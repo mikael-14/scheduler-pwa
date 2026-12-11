@@ -86,6 +86,7 @@ import { apiErrorMessage } from '../utils/apiError'
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { authApi } from '../api/auth'
+import { newSocialNonce } from '../utils/socialLogin'
 import { useToastStore } from '../stores/toast'
 import AuthLayout from '../components/AuthLayout.vue'
 import PasswordInput from '../components/PasswordInput.vue'
@@ -141,7 +142,7 @@ const handleLogin = async () => {
 
 const socialLogin = async (provider: 'google' | 'facebook') => {
   try {
-    const { url } = await authApi.getSocialRedirect(provider)
+    const { url } = await authApi.getSocialRedirect(provider, newSocialNonce())
     window.location.href = url
   } catch (error) {
     toastStore.addToast(t('auth.socialRedirectFailed', { provider }), 'error')

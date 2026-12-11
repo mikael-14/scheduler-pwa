@@ -28,7 +28,8 @@ const routes = [
   { path: '/notifications', name: 'Notifications', component: () => import('../views/Notifications.vue'), meta: { requiresAuth: true } },
   { path: '/profile', name: 'Profile', component: () => import('../views/Profile.vue'), meta: { requiresAuth: true } },
   { path: '/settings', name: 'Settings', component: () => import('../views/Settings.vue'), meta: { requiresAuth: true } },
-  { path: '/auth/callback', name: 'SocialCallback', component: () => import('../views/SocialCallback.vue') },
+  // for anyone: it may ask whether to switch to the account of a sign-in not started here
+  { path: '/auth/callback', name: 'SocialCallback', component: () => import('../views/SocialCallback.vue'), meta: { public: true } },
   { path: '/pending-approval', name: 'PendingApproval', component: () => import('../views/PendingApproval.vue'), meta: { requiresAuth: true } },
   { path: '/connection-problem', name: 'ConnectionProblem', component: () => import('../views/ConnectionProblem.vue'), meta: { requiresAuth: true } },
   // the plain install page (public/install.html), for anyone: /install lands here when the server

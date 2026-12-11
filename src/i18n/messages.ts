@@ -53,6 +53,12 @@ export const messages: Record<Locale, Record<string, string>> = {
     'auth.socialRedirectFailed': 'Não foi possível redirecionar para {provider}. Tente novamente.',
     'auth.togglePassword': 'Mostrar ou ocultar palavra-passe',
     'auth.finalizing': 'A concluir o início de sessão, aguarde...',
+    // a Google / Facebook sign-in not started on this device (views/SocialCallback.vue)
+    'auth.confirmAccountTitle': 'Confirmar a conta',
+    'auth.confirmAccountBody': 'Entrar como {name} ({email})?',
+    'auth.confirmAccountHint': 'Se não acabou de entrar com o Google ou o Facebook neste dispositivo, cancele: alguém pode estar a tentar pô-lo a usar a conta dele.',
+    'auth.confirmAccountContinue': 'Continuar',
+    'auth.confirmAccountCancel': 'Cancelar',
 
     // register
     'register.title': 'Crie a sua conta',
@@ -86,7 +92,8 @@ export const messages: Record<Locale, Record<string, string>> = {
     'verify.wrongEmail': 'Enganou-se no email?',
     'verify.changeEmail': 'Alterar email e reenviar',
     'verify.sentTo': 'Enviámos uma ligação de confirmação para {email}.',
-    'profile.emailChangeHelp': 'Ao mudar o email terá de o confirmar no novo endereço antes de voltar a usar a aplicação. O endereço antigo será avisado.',
+    'profile.emailChangeHelp': 'Enviamos uma ligação para o novo endereço: o email da conta só muda quando a abrir. O endereço antigo será avisado.',
+    'profile.emailPending': 'Enviámos uma ligação para {email}. O seu email muda quando a abrir.',
     'errors.tooMany': 'Demasiados pedidos seguidos. Aguarde um pouco e tente novamente.',
 
     // home
@@ -615,6 +622,12 @@ export const messages: Record<Locale, Record<string, string>> = {
     'auth.socialRedirectFailed': 'Failed to redirect to {provider}. Please try again.',
     'auth.togglePassword': 'Toggle password visibility',
     'auth.finalizing': 'Finalizing login, please wait...',
+    // a Google / Facebook sign-in not started on this device (views/SocialCallback.vue)
+    'auth.confirmAccountTitle': 'Confirm the account',
+    'auth.confirmAccountBody': 'Sign in as {name} ({email})?',
+    'auth.confirmAccountHint': 'If you did not just sign in with Google or Facebook on this device, cancel: someone may be trying to get you to use their account.',
+    'auth.confirmAccountContinue': 'Continue',
+    'auth.confirmAccountCancel': 'Cancel',
 
     'register.title': 'Create your account',
     'register.haveAccount': 'Already have an account?',
@@ -646,7 +659,8 @@ export const messages: Record<Locale, Record<string, string>> = {
     'verify.wrongEmail': 'Wrong email?',
     'verify.changeEmail': 'Change email and resend',
     'verify.sentTo': 'We sent a confirmation link to {email}.',
-    'profile.emailChangeHelp': 'After changing your email you must confirm it from the new address before using the app again. The old address will be told.',
+    'profile.emailChangeHelp': 'We send a link to the new address: the account\'s email only changes once you open it. The old address will be told.',
+    'profile.emailPending': 'We sent a link to {email}. Your email changes once you open it.',
     'errors.tooMany': 'Too many requests in a row. Please wait a moment and try again.',
 
     'dashboard.hello': 'Hello, {name}',
