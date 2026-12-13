@@ -277,10 +277,10 @@ const form = reactive({
 
 const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
 
-// types whose end has passed: only for people who may book the past, or the one this schedule already has
+// types that ended (end date or last slot passed) are hidden from everyone; only the one an edited schedule already has stays
 const originalTypeId = ref<number | null>(null)
 const bookableTypes = computed(() => (options.value?.types ?? []).filter((option) =>
-  (!option.ended || (options.value?.can.past_dates && option.managed !== false) || option.id === originalTypeId.value)
+  (!option.ended || option.id === originalTypeId.value)
   // an existing schedule can't move onto a type with slots: those are taken from a new schedule
   && (!isEdit.value || !option.uses_slots || option.id === originalTypeId.value)))
 

@@ -135,24 +135,24 @@
               </div>
             </div>
             <p v-if="slot.taken" class="rounded-md bg-sky-50 px-2 py-1.5 text-xs text-sky-800 dark:bg-sky-500/10 dark:text-sky-300">
-              {{ t('scheduleTypes.slotTaken', { people: slot.people }) }}
+              {{ t('scheduleTypes.slotTakenMoves', { people: slot.people }) }}
             </p>
             <FieldError :errors="errors[`slots.${i}.id`]" />
 
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <label class="col-span-2 block text-sm font-medium text-slate-700 sm:col-span-1 dark:text-slate-300">
                 {{ t('scheduleTypes.slotDay') }}
-                <input v-model="slot.day" type="date" required :disabled="slot.taken" :class="inputClass" />
+                <input v-model="slot.day" type="date" required :class="inputClass" />
                 <FieldError :errors="errors[`slots.${i}.day`]" />
               </label>
               <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">
                 {{ t('scheduleTypes.slotFrom') }}
-                <input v-model="slot.from" type="time" step="300" required :disabled="slot.taken" :class="inputClass" />
+                <input v-model="slot.from" type="time" step="300" required :class="inputClass" />
                 <FieldError :errors="errors[`slots.${i}.from`]" />
               </label>
               <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">
                 {{ t('scheduleTypes.slotTo') }}
-                <input v-model="slot.to" type="time" step="300" required :disabled="slot.taken" :class="inputClass" />
+                <input v-model="slot.to" type="time" step="300" required :class="inputClass" />
                 <span class="mt-0.5 block text-[11px] font-normal text-slate-500 dark:text-slate-400">{{ t('scheduleTypes.slotToHelp') }}</span>
                 <FieldError :errors="errors[`slots.${i}.to`]" />
               </label>
@@ -465,7 +465,6 @@ function localErrors(): Record<string, string[]> {
   if (!form.name.trim()) found.name = [t('scheduleTypes.nameRequired')]
   if (form.start && form.end && form.end < form.start) found.end = [t('schedule.endBeforeStart')]
   slots.value.forEach((slot, i) => {
-    if (slot.taken) return
     if (!slot.day) found[`slots.${i}.day`] = [t('scheduleTypes.slotRequired')]
     if (!slot.from) found[`slots.${i}.from`] = [t('scheduleTypes.slotRequired')]
     if (!slot.to) found[`slots.${i}.to`] = [t('scheduleTypes.slotRequired')]

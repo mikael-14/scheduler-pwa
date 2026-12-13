@@ -6,6 +6,7 @@
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ t('scheduleTypes.subtitle') }}</p>
       </div>
       <div class="flex shrink-0 items-center gap-3">
+        <ScheduleTypeFilters v-model="filters" :can-filter-mine="allTypes.some(managedByMe)" />
         <button type="button" @click="load" :disabled="loading"
           class="text-sm font-medium text-primary-600 hover:text-primary-500 disabled:opacity-50 dark:text-primary-400">
           {{ t('approvals.refresh') }}
@@ -19,17 +20,15 @@
       </div>
     </div>
 
-    <!-- only the types the signed-in user is a manager of -->
-    <label v-if="allTypes.some(managedByMe)" class="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-      <input v-model="onlyMine" type="checkbox" class="rounded border-slate-300 text-primary-600 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800" />
-      {{ t('scheduleTypes.onlyManagedByMe') }}
-    </label>
-
     <p v-if="loading && !types.length" class="text-sm text-slate-500">{{ t('approvals.loading') }}</p>
     <p v-else-if="error" class="text-sm text-danger-600">{{ error }}</p>
     <p v-else-if="!types.length"
       class="page-card border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 sm:p-8 dark:border-slate-700">
-      {{ t('scheduleTypes.empty') }}
+      {{ allTypes.length ? t('scheduleTypes.noneMatch') : t('scheduleTypes.empty') }}
+      <button v-if="allTypes.length && filterCount" type="button" @click="filters = defaultTypeFilters()"
+        class="mt-2 block w-full font-medium text-primary-600 hover:text-primary-500 dark:text-primary-400">
+        {{ t('calendarFilters.clear') }}
+      </button>
     </p>
 
     <!-- phones: one card per type -->
@@ -42,6 +41,7 @@
             <p class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
               {{ type.name }}
               <span :class="statusClass(type)">{{ type.status ? t('scheduleTypes.active') : t('scheduleTypes.inactive') }}</span>
+              <span v-if="type.ended" :class="endedClass">{{ t('schedule.typeEnded') }}</span>
               <span v-if="type.primary" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{{ t('scheduleTypes.primary') }}</span>
               <span v-if="managedByMe(type)" :class="managedClass">{{ t('scheduleTypes.managedByMe') }}</span>
             </p>
@@ -96,6 +96,7 @@
                 <div class="min-w-0">
                   <p class="flex flex-wrap items-center gap-1.5 font-medium text-slate-900 dark:text-white">
                     {{ type.name }}
+                    <span v-if="type.ended" :class="endedClass">{{ t('schedule.typeEnded') }}</span>
                     <span v-if="type.primary" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{{ t('scheduleTypes.primary') }}</span>
                     <span v-if="managedByMe(type)" :class="managedClass">{{ t('scheduleTypes.managedByMe') }}</span>
                   </p>
@@ -134,6 +135,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { t } from '../i18n'
+import ScheduleTypeFilters, { defaultTypeFilters, typeFilterCount, type TypeFilters } from '../components/ScheduleTypeFilters.vue'
 import { scheduleTypesApi, type ScheduleType } from '../api/scheduleTypes'
 import { useAuthStore } from '../stores/auth'
 import { useConnectionStore } from '../stores/connection'
@@ -148,7 +150,9 @@ const dialog = useDialogStore()
 const toast = useToastStore()
 
 const allTypes = ref<ScheduleType[]>([])
-const onlyMine = ref(false)
+// ended types (end date or last slot passed) are hidden until asked for; not kept between visits
+const filters = ref<TypeFilters>(defaultTypeFilters())
+const filterCount = computed(() => typeFilterCount(filters.value))
 const loading = ref(false)
 const error = ref<string | null>(null)
 
@@ -177,7 +181,14 @@ onMounted(load)
 function managedByMe(type: ScheduleType): boolean {
   return (type.managers ?? []).some((manager) => manager.id === authStore.user?.id)
 }
-const types = computed(() => (onlyMine.value ? allTypes.value.filter(managedByMe) : allTypes.value))
+const types = computed(() => {
+  const { period, status, mine } = filters.value
+  return allTypes.value.filter((type) =>
+    (period === 'all' || type.ended === (period === 'ended'))
+    && (status === 'all' || type.status === (status === 'active'))
+    && (!mine || managedByMe(type)))
+})
+const endedClass = 'rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300'
 const managedClass = 'rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:bg-sky-500/15 dark:text-sky-300'
 const managerNames = (type: ScheduleType) =>
   (type.managers ?? []).map((manager) => manager.name).join(', ') || t('scheduleTypes.noManagersShort')

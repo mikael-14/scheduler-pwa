@@ -17,6 +17,8 @@ export interface ScheduleType {
   /** date window, ISO */
   start: string | null;
   end: string | null;
+  /** its end date or, with slots, its last slot has passed: hidden from the list unless asked for */
+  ended: boolean;
   /** daily hours, "HH:mm" */
   min_time: string | null;
   max_time: string | null;
