@@ -186,6 +186,7 @@ const visible = computed(() => filter.value === 'unread' ? items.value.filter((i
 /** One icon per kind of notification (see NotificationController::KINDS). */
 const ICONS: Record<string, unknown> = {
   pending_approval: ClockIcon,
+  new_user: UserPlusIcon,
   schedule_status: CheckBadgeIcon,
   participant_added: UserPlusIcon,
   participant_removed: UserMinusIcon,

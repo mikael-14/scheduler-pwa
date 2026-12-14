@@ -49,7 +49,16 @@
       <router-link to="/calendar" :class="[action, actionLight]"><CalendarDaysIcon class="h-5 w-5" /> {{ t('nav.calendar') }}</router-link>
     </nav>
 
-    <!-- 3. Approvers -->
+    <!-- 3. Approvers: new accounts only while someone is waiting -->
+    <router-link v-if="authStore.canApproveUsers() && badges.pendingUsers" :to="{ name: 'Users', query: { status: 'pending' } }"
+      :class="[card, 'flex items-center justify-between hover:shadow-md']">
+      <span>
+        <span :class="sectionTitle">{{ t('dashboard.usersToApprove') }}</span>
+        <span class="mt-1 block text-3xl font-bold text-slate-900 dark:text-white">{{ badges.pendingUsers }}</span>
+        <span class="text-xs text-slate-500">{{ t('dashboard.waitingDecision') }}</span>
+      </span>
+      <ChevronRightIcon class="h-5 w-5 text-slate-400" />
+    </router-link>
     <section v-if="authStore.canApprove()" class="grid gap-3 sm:grid-cols-2">
       <router-link to="/approvals" :class="[card, 'flex items-center justify-between hover:shadow-md']">
         <span>

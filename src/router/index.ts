@@ -25,6 +25,9 @@ const routes = [
   { path: '/schedule-types/new', name: 'ScheduleTypeNew', component: () => import('../views/ScheduleTypeForm.vue'), meta: { requiresAuth: true, permissions: ['view_any_schedule_type', 'create_schedule_type'] } },
   { path: '/schedule-types/:id/edit', name: 'ScheduleTypeEdit', component: () => import('../views/ScheduleTypeForm.vue'), meta: { requiresAuth: true, permissions: ['view_schedule_type', 'update_schedule_type'] } },
   { path: '/approvals', name: 'Approvals', component: () => import('../views/Approvals.vue'), meta: { requiresAuth: true, requiresApprover: true } },
+  // everyone's accounts: only view_any_user (view_owned_user is not enough)
+  { path: '/users', name: 'Users', component: () => import('../views/Users.vue'), meta: { requiresAuth: true, permissions: ['view_any_user'] } },
+  { path: '/users/:id(\\d+)', name: 'UserDetail', component: () => import('../views/UserDetail.vue'), meta: { requiresAuth: true, permissions: ['view_any_user'] } },
   { path: '/notifications', name: 'Notifications', component: () => import('../views/Notifications.vue'), meta: { requiresAuth: true } },
   { path: '/profile', name: 'Profile', component: () => import('../views/Profile.vue'), meta: { requiresAuth: true } },
   { path: '/settings', name: 'Settings', component: () => import('../views/Settings.vue'), meta: { requiresAuth: true } },

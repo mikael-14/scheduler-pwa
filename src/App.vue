@@ -15,6 +15,7 @@
           <NavItem to="/" icon="HomeIcon">{{ t('nav.home') }}</NavItem>
           <NavItem v-if="authStore.can('view_any_schedule')" to="/calendar" icon="CalendarDaysIcon">{{ t('nav.calendar') }}</NavItem>
           <NavItem v-if="authStore.canApprove()" to="/approvals" icon="CheckBadgeIcon" :badge="badges.pendingApprovals">{{ t('nav.approvals') }}</NavItem>
+          <NavItem v-if="authStore.can('view_any_user')" to="/users" icon="UserGroupIcon" :badge="badges.pendingUsers">{{ t('nav.users') }}</NavItem>
           <NavItem v-if="authStore.can('view_any_schedule_type')" to="/schedule-types" icon="TagIcon">{{ t('nav.scheduleTypes') }}</NavItem>
           <NavItem to="/notifications" icon="BellIcon" :badge="badges.unreadNotifications">{{ t('nav.notifications') }}</NavItem>
           <NavItem to="/profile" icon="UserIcon">{{ t('nav.profile') }}</NavItem>
@@ -86,6 +87,7 @@
             <NavItem to="/" icon="HomeIcon" @click="isMobileMenuOpen = false">{{ t('nav.home') }}</NavItem>
             <NavItem v-if="authStore.can('view_any_schedule')" to="/calendar" icon="CalendarDaysIcon" @click="isMobileMenuOpen = false">{{ t('nav.calendar') }}</NavItem>
             <NavItem v-if="authStore.canApprove()" to="/approvals" icon="CheckBadgeIcon" :badge="badges.pendingApprovals" @click="isMobileMenuOpen = false">{{ t('nav.approvals') }}</NavItem>
+            <NavItem v-if="authStore.can('view_any_user')" to="/users" icon="UserGroupIcon" :badge="badges.pendingUsers" @click="isMobileMenuOpen = false">{{ t('nav.users') }}</NavItem>
             <NavItem v-if="authStore.can('view_any_schedule_type')" to="/schedule-types" icon="TagIcon" @click="isMobileMenuOpen = false">{{ t('nav.scheduleTypes') }}</NavItem>
             <NavItem to="/notifications" icon="BellIcon" :badge="badges.unreadNotifications" @click="isMobileMenuOpen = false">{{ t('nav.notifications') }}</NavItem>
             <NavItem to="/profile" icon="UserIcon" @click="isMobileMenuOpen = false">{{ t('nav.profile') }}</NavItem>

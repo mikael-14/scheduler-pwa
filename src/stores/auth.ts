@@ -179,9 +179,11 @@ export const useAuthStore = defineStore('auth', () => {
   const can = (...names: string[]) => names.some((name) => permissions.value.includes(name))
   // Same rule as the API: approve_schedule or update_status_schedule
   const canApprove = () => can('approve_schedule', 'update_status_schedule')
+  // New accounts: they are decided on the Users screen, which needs view_any_user
+  const canApproveUsers = () => can('view_any_user') && can('approve_user')
 
   return {
     user, token, permissions, loggingOut, setToken, tokenIssuedAt, setUser, setPermissions, clear, logout,
-    endSession, markPending, markUnverified, isAuthenticated, isUserUnknown, isEmailVerified, isApproved, can, canApprove
+    endSession, markPending, markUnverified, isAuthenticated, isUserUnknown, isEmailVerified, isApproved, can, canApprove, canApproveUsers
   }
 })
