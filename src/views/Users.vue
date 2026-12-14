@@ -5,42 +5,21 @@
         <h2 class="text-xl font-semibold">{{ t('users.title') }}</h2>
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ t('users.subtitle') }}</p>
       </div>
-      <button type="button" @click="load" :disabled="loading"
-        class="shrink-0 text-sm font-medium text-primary-600 hover:text-primary-500 disabled:opacity-50 dark:text-primary-400">
-        {{ t('approvals.refresh') }}
-      </button>
-    </div>
-
-    <div class="flex flex-col gap-3 sm:flex-row">
-      <div class="relative min-w-0 flex-1">
-        <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-        <input v-model="search" type="search" maxlength="100" :aria-label="t('users.search')" :placeholder="t('users.search')"
-          class="w-full rounded-lg border-slate-300 bg-white py-2 pl-10 pr-3 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+      <div class="flex shrink-0 items-center gap-3">
+        <button type="button" @click="load" :disabled="loading"
+          class="text-sm font-medium text-primary-600 hover:text-primary-500 disabled:opacity-50 dark:text-primary-400">
+          {{ t('approvals.refresh') }}
+        </button>
+        <UserFilters v-model="filters" :types="types" :pending="pending" />
       </div>
-      <select v-model="role" :aria-label="t('users.type')"
-        class="rounded-lg border-slate-300 bg-white py-2 pl-3 pr-9 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
-        <option value="">{{ t('users.allTypes') }}</option>
-        <option v-for="type in types" :key="type.id" :value="String(type.id)">{{ type.name }}</option>
-        <option value="none">{{ t('users.noType') }}</option>
-      </select>
-    </div>
-
-    <div class="flex flex-wrap gap-2" role="group" :aria-label="t('users.status')">
-      <button v-for="choice in STATUSES" :key="choice" type="button" @click="status = choice" :aria-pressed="status === choice"
-        :class="['inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition',
-          status === choice ? 'border-primary-500 bg-primary-50 font-medium text-primary-700 dark:border-primary-400 dark:bg-primary-500/15 dark:text-primary-300'
-            : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700']">
-        {{ t(`users.filter_${choice || 'all'}`) }}
-        <span v-if="choice === 'pending' && pending" class="rounded-full bg-danger-500 px-1.5 text-xs font-semibold leading-5 text-white">{{ pending }}</span>
-      </button>
     </div>
 
     <p v-if="loading && !users.length" class="text-sm text-slate-500">{{ t('approvals.loading') }}</p>
     <p v-else-if="error" class="text-sm text-danger-600">{{ error }}</p>
     <p v-else-if="!users.length"
       class="page-card border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 sm:p-8 dark:border-slate-700">
-      {{ status === 'pending' && !search && !role ? t('users.nonePending') : t('users.noneMatch') }}
-      <button v-if="filtered" type="button" @click="clear"
+      {{ filters.status === 'pending' && !filters.search && !filters.role ? t('users.nonePending') : t('users.noneMatch') }}
+      <button v-if="filtered" type="button" @click="filters = defaultUserFilters()"
         class="mt-2 block w-full font-medium text-primary-600 hover:text-primary-500 dark:text-primary-400">
         {{ t('calendarFilters.clear') }}
       </button>
@@ -84,28 +63,28 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useDebounceFn } from '@vueuse/core'
-import { ChevronRightIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from '@heroicons/vue/20/solid'
+import { ChevronRightIcon, ExclamationTriangleIcon } from '@heroicons/vue/20/solid'
 import { t } from '../i18n'
 import AccountStatusBadge from '../components/common/AccountStatusBadge.vue'
+import UserFilters, { defaultUserFilters, USER_STATUSES, userFilterCount, type UserFilters as Filters } from '../components/UserFilters.vue'
 import UserAvatar from '../components/common/UserAvatar.vue'
-import { usersApi, type AccountStatus, type UserAccount, type VolunteerType } from '../api/users'
+import { usersApi, type UserAccount, type VolunteerType } from '../api/users'
 import { useToastStore } from '../stores/toast'
 import { apiErrorMessage } from '../utils/apiError'
 
 /** Everyone's accounts (view_any_user): search, filter, and open one to approve or reject it. */
-const STATUSES = ['', 'pending', 'approved', 'rejected', 'inactive'] as const
-
 const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
 
 // the filters live in the address, so coming back from a person finds the same list
 const fromQuery = (name: string) => (typeof route.query[name] === 'string' ? (route.query[name] as string) : '')
-const search = ref(fromQuery('search'))
-const role = ref(fromQuery('role'))
-const status = ref<AccountStatus | ''>(STATUSES.find((choice) => choice === fromQuery('status')) ?? '')
-const filtered = computed(() => !!(search.value || role.value || status.value))
+const filters = ref<Filters>({
+  search: fromQuery('search'),
+  status: USER_STATUSES.find((choice) => choice === fromQuery('status')) ?? '',
+  role: fromQuery('role'),
+})
+const filtered = computed(() => userFilterCount(filters.value) > 0)
 
 const users = ref<UserAccount[]>([])
 const types = ref<VolunteerType[]>([])
@@ -118,14 +97,12 @@ const error = ref<string | null>(null)
 // a newer search makes the answers of older ones stale
 let generation = 0
 
-const options = () => ({ search: search.value.trim(), status: status.value, role: role.value })
-
 const load = async () => {
   const current = ++generation
   loading.value = true
   error.value = null
   try {
-    const page = await usersApi.list(options())
+    const page = await usersApi.list(filters.value)
     if (current !== generation) return
     users.value = page.data
     types.value = page.volunteer_types
@@ -146,7 +123,7 @@ const loadMore = async () => {
   const current = generation
   loadingMore.value = true
   try {
-    const page = await usersApi.list({ ...options(), page: nextPage.value })
+    const page = await usersApi.list({ ...filters.value, page: nextPage.value })
     if (current !== generation) return
     // someone decided meanwhile moves the pages: no doubles
     const known = new Set(users.value.map((user) => user.id))
@@ -160,21 +137,12 @@ const loadMore = async () => {
   }
 }
 
-const clear = () => {
-  search.value = ''
-  role.value = ''
-  status.value = ''
-}
-
 const apply = () => {
-  // left for another page while the search was waiting
-  if (route.name !== 'Users') return
-  const { search: text, status: state, role: type } = options()
+  const { search: text, status: state, role: type } = filters.value
   router.replace({ query: { ...(text && { search: text }), ...(state && { status: state }), ...(type && { role: type }) } })
   load()
 }
-watch(search, useDebounceFn(apply, 300))
-watch([status, role], apply)
+watch(filters, apply)
 
 onMounted(load)
 </script>

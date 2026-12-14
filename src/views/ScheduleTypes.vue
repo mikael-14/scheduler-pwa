@@ -5,12 +5,15 @@
         <h2 class="text-xl font-semibold">{{ t('scheduleTypes.title') }}</h2>
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ t('scheduleTypes.subtitle') }}</p>
       </div>
-      <div class="flex shrink-0 items-center gap-3">
-        <ScheduleTypeFilters v-model="filters" :can-filter-mine="allTypes.some(managedByMe)" />
-        <button type="button" @click="load" :disabled="loading"
-          class="text-sm font-medium text-primary-600 hover:text-primary-500 disabled:opacity-50 dark:text-primary-400">
-          {{ t('approvals.refresh') }}
-        </button>
+      <!-- refresh and filter as on the approvals screen; "new" below them, by the description -->
+      <div class="flex shrink-0 flex-col items-end gap-2">
+        <div class="flex items-center gap-3">
+          <button type="button" @click="load" :disabled="loading"
+            class="text-sm font-medium text-primary-600 hover:text-primary-500 disabled:opacity-50 dark:text-primary-400">
+            {{ t('approvals.refresh') }}
+          </button>
+          <ScheduleTypeFilters v-model="filters" :can-filter-mine="allTypes.some(managedByMe)" />
+        </div>
         <router-link v-if="canCreate" :to="{ name: 'ScheduleTypeNew' }"
           :class="['inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-500', offline ? 'pointer-events-none opacity-50' : '']"
           :aria-disabled="offline" :title="offline ? t('offline.needsConnection') : undefined">
@@ -181,12 +184,16 @@ onMounted(load)
 function managedByMe(type: ScheduleType): boolean {
   return (type.managers ?? []).some((manager) => manager.id === authStore.user?.id)
 }
+// without accents or capitals: "reuniao" also finds "Reunião"
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const types = computed(() => {
   const { period, status, mine } = filters.value
+  const search = plain(filters.value.search)
   return allTypes.value.filter((type) =>
     (period === 'all' || type.ended === (period === 'ended'))
     && (status === 'all' || type.status === (status === 'active'))
-    && (!mine || managedByMe(type)))
+    && (!mine || managedByMe(type))
+    && (!search || plain(`${type.name}\n${type.description ?? ''}`).includes(search)))
 })
 const endedClass = 'rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300'
 const managedClass = 'rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:bg-sky-500/15 dark:text-sky-300'

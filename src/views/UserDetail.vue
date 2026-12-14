@@ -37,8 +37,8 @@
 
       <fieldset v-if="user.can.approve || user.can.change_type" :disabled="busy || offline" class="min-w-0 disabled:opacity-60">
         <legend class="text-sm font-semibold text-slate-900 dark:text-white">{{ t('users.type') }}</legend>
-        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          {{ user.can.approve ? t('users.chooseTypeHelp') : t('users.changeTypeHelp') }}
+        <p v-if="user.can.approve" class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          {{ t('users.chooseTypeHelp') }}
         </p>
         <div class="mt-3 space-y-2">
           <label v-for="type in user.type_options" :key="type.id"

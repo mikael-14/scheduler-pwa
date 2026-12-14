@@ -1,7 +1,7 @@
 <template>
   <!-- the filter button (as the calendar's): a number for each filter that is on -->
   <button type="button" @click="openSheet" :aria-label="buttonLabel" :title="buttonLabel"
-    :class="['relative inline-flex h-9 w-9 items-center justify-center rounded-lg border',
+    :class="['relative inline-flex h-9 w-9 items-center justify-center rounded-lg border sm:h-10 sm:w-10',
       count ? 'border-primary-300 bg-primary-50 text-primary-700 dark:border-primary-500/40 dark:bg-primary-500/10 dark:text-primary-300'
         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300']">
     <FunnelIcon class="h-5 w-5" />
@@ -28,6 +28,13 @@
           </header>
 
           <div class="flex-1 space-y-6 overflow-y-auto px-5 py-4">
+            <div class="relative">
+              <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <input v-model="draft.search" type="search" maxlength="100" :aria-label="t('scheduleTypes.search')" :placeholder="t('scheduleTypes.search')"
+                @keydown.enter.prevent="apply"
+                class="w-full rounded-lg border-slate-300 bg-white py-2 pl-10 pr-3 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+            </div>
+
             <!-- only the types the signed-in user manages -->
             <label v-if="canFilterMine" class="flex cursor-pointer items-center justify-between gap-4">
               <span class="block text-sm font-medium text-slate-900 dark:text-white">{{ t('scheduleTypes.onlyManagedByMe') }}</span>
@@ -76,22 +83,24 @@
 <script lang="ts">
 /** Which types the list shows. By default: the ones still going (not ended), active or not. */
 export interface TypeFilters {
+  /** part of the name or description */
+  search: string;
   /** current: not ended · ended: end date or last slot passed · all */
   period: 'current' | 'ended' | 'all';
   status: 'all' | 'active' | 'inactive';
   mine: boolean;
 }
 
-export const defaultTypeFilters = (): TypeFilters => ({ period: 'current', status: 'all', mine: false })
+export const defaultTypeFilters = (): TypeFilters => ({ search: '', period: 'current', status: 'all', mine: false })
 
 /** Filters changed from the default. */
 export const typeFilterCount = (filters: TypeFilters) =>
-  Number(filters.period !== 'current') + Number(filters.status !== 'all') + Number(filters.mine)
+  Number(filters.search.trim() !== '') + Number(filters.period !== 'current') + Number(filters.status !== 'all') + Number(filters.mine)
 </script>
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { FunnelIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { FunnelIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { t } from '../i18n'
 
 /** The schedule types list's filter button and its sheet. Changes count only once applied. */
@@ -122,7 +131,7 @@ async function openSheet() {
 }
 
 function apply() {
-  emit('update:modelValue', { ...draft.value })
+  emit('update:modelValue', { ...draft.value, search: draft.value.search.trim() })
   open.value = false
 }
 </script>

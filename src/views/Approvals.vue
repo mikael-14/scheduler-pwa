@@ -1,6 +1,6 @@
 <template>
   <div class="mx-auto max-w-3xl space-y-4 sm:p-6">
-    <div class="flex items-center justify-between gap-3">
+    <div class="flex items-start justify-between gap-3">
       <div>
         <h2 class="text-xl font-semibold">{{ t('approvals.title') }}</h2>
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ t('approvals.subtitle') }}</p>
