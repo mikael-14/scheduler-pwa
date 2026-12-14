@@ -58,7 +58,7 @@
                   {{ t(`status.${status.value}`) }}
                 </button>
               </div>
-              <!-- without view_inactive_schedule, other people's are only seen while pending or approved -->
+              <!-- without view_inactive_schedule, other people's are only seen while pending, approved or completed -->
               <p v-if="ownOnlyStatuses" class="mt-2 text-xs text-slate-500 dark:text-slate-400">
                 {{ t('calendarFilters.ownOnly', { statuses: ownOnlyStatuses }) }}
               </p>

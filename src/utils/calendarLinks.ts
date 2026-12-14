@@ -38,3 +38,19 @@ export function googleCalendarUrl(schedule: Schedule, title: string): string {
 
 /** Apple devices: their Calendar opens .ics files and webcal:// subscriptions itself. */
 export const isAppleDevice = () => /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent)
+
+export const isAndroidDevice = () => /Android/.test(navigator.userAgent)
+
+/**
+ * Phones and tablets: their Google Calendar app opens the "add by URL" link but ignores it, so a
+ * feed can only be added to Google from a computer. (An iPad says it is a Mac, but has touch.)
+ */
+export const isMobileDevice = () =>
+  isAndroidDevice() || /iPad|iPhone|iPod/.test(navigator.userAgent) || (isAppleDevice() && navigator.maxTouchPoints > 1)
+
+/**
+ * Android: opens an https address in Chrome itself, where a plain link would go to the app that
+ * claims it (Google Calendar). Without Chrome, the address opens as usual.
+ */
+export const chromeIntentUrl = (url: string) =>
+  `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`

@@ -267,8 +267,8 @@ const compactViewsPlugin = createPlugin({
 const rangeStart = ref('')
 const compactEvents = ref<DayEvent[]>([])
 const today = dateToInput(new Date(), false)
-// as FullCalendar's locales: Monday in Portuguese, Sunday in English
-const firstDay = computed(() => (locale.value === 'pt' ? 1 : 0))
+// weeks start on Monday in every language (FullCalendar's English locale would say Sunday)
+const firstDay = 1
 
 const handleEventsSet = (events: any[]) => {
   compactEvents.value = events.map((event) => ({
@@ -287,6 +287,7 @@ const calendarOptions = computed(() => ({
   plugins: [listPlugin, dayGridPlugin, timeGridPlugin, interactionPlugin, luxonPlugin, compactViewsPlugin],
   locales: [ptLocale],
   locale: locale.value,
+  firstDay,
   initialView,
   initialDate,
   events: fetchEventsForRange,
@@ -533,12 +534,20 @@ const handleEventDidMount = (info: any) => {
   @apply rounded-xl border-none p-1 shadow-sm transition-transform active:scale-95 !important;
 }
 
+/* FullCalendar paints the text of filled events white (all-day, several days, the timesheet):
+   take the status colour set on the event instead (see eventstatus.ts) */
 .fc-event-main {
   @apply p-1 !important;
+  color: inherit !important;
 }
 
 .fc-event-title {
   @apply text-[10px] font-bold leading-tight sm:text-xs !important;
+}
+
+/* the list view's own dot (always blue): the type's dot before the title is the one that means something */
+.filament-calendar .fc-list-event-graphic {
+  display: none;
 }
 
 /* the type's colour before the title; a white ring keeps it visible on any status colour */

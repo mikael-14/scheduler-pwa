@@ -36,9 +36,21 @@
             </a>
           </div>
 
+          <p v-if="android" class="text-xs text-slate-500 dark:text-slate-400">{{ t('phoneCalendar.chromeNote') }}</p>
+
+          <!-- phones: the Google Calendar app can't add a calendar by its address, a computer can -->
+          <div v-if="mobile" class="rounded-lg bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <p class="font-medium">{{ t('phoneCalendar.googleMobileTitle') }}</p>
+            <ol class="mt-2 list-decimal space-y-1 pl-5">
+              <li>{{ t('phoneCalendar.googleMobileStep1') }}</li>
+              <li>{{ t('phoneCalendar.googleMobileStep2') }}</li>
+              <li>{{ t('phoneCalendar.googleMobileStep3') }}</li>
+            </ol>
+          </div>
+
           <ul class="list-disc space-y-1 pl-5 text-xs text-slate-500 dark:text-slate-400">
             <li>{{ t('phoneCalendar.googleNote') }}</li>
-            <li>{{ t('phoneCalendar.appleNote') }}</li>
+            <li v-if="!android">{{ t('phoneCalendar.appleNote') }}</li>
             <li>{{ t('phoneCalendar.oneWay') }}</li>
           </ul>
 
@@ -78,7 +90,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ArrowPathIcon, CalendarDaysIcon, CalendarIcon, ClipboardDocumentIcon } from '@heroicons/vue/24/outline'
 import { t } from '../i18n'
 import { calendarApi, type CalendarFeedLinks } from '../api/calendar'
-import { isAppleDevice } from '../utils/calendarLinks'
+import { chromeIntentUrl, isAndroidDevice, isAppleDevice, isMobileDevice } from '../utils/calendarLinks'
 import { apiErrorMessage } from '../utils/apiError'
 import { useToastStore } from '../stores/toast'
 import { useDialogStore } from '../stores/dialog'
@@ -91,11 +103,16 @@ const connection = useConnectionStore()
 const feed = ref<CalendarFeedLinks | null>(null)
 const loading = ref(true)
 const busy = ref(false)
+const android = isAndroidDevice()
+const mobile = isMobileDevice()
 
 const subscribeOptions = computed(() => {
   if (!feed.value) return []
   const google = { key: 'google', href: feed.value.google, label: t('phoneCalendar.subscribeGoogle'), primary: !isAppleDevice() }
   const apple = { key: 'apple', href: feed.value.webcal, label: t('phoneCalendar.subscribeApple'), primary: isAppleDevice() }
+  // Android: in Chrome, as the Google Calendar app ignores the link (the card has the other way too)
+  if (android) return [{ key: 'chrome', href: chromeIntentUrl(feed.value.google), label: t('phoneCalendar.subscribeGoogle'), primary: true }]
+  if (mobile) return [apple]
   return isAppleDevice() ? [apple, google] : [google, apple]
 })
 
