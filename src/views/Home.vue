@@ -10,26 +10,50 @@
       </p>
     </header>
 
-    <!-- 1. Next schedule -->
+    <!-- 1. My next schedules: a card for the next one of each type, or all of them as a short list -->
     <section>
-      <h2 :class="[sectionTitle, 'mb-2']">{{ t('dashboard.next') }}</h2>
-      <router-link v-if="next" :to="{ name: 'ScheduleDetail', params: { id: next.id } }"
-        class="page-card block overflow-hidden border-slate-200 bg-white shadow-sm transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
-        <div class="flex">
-          <span class="w-2 shrink-0" :style="{ backgroundColor: next.schedule_type?.color || '#94a3b8' }"></span>
-          <div class="flex-1 space-y-2 py-5 pl-2 pr-4 sm:p-5">
-            <div class="flex items-start justify-between gap-3">
-              <p class="text-lg font-bold text-slate-900 dark:text-white">{{ next.schedule_type?.name ?? t('calendar.scheduledEvent') }}</p>
-              <StatusBadge :status="next.status" />
-            </div>
-            <p class="text-base text-slate-700 dark:text-slate-200">{{ whenLabel(next) }}</p>
-            <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400">
-              <span v-if="companions(next)">{{ t('dashboard.with', { names: companions(next) }) }}</span>
-              <span class="font-medium text-primary-700 dark:text-primary-300">{{ countdown(next) }}</span>
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <h2 :class="sectionTitle">{{ t('dashboard.next') }}</h2>
+        <button v-if="myUpcoming.length" type="button" @click="nextView = nextView === 'list' ? 'cards' : 'list'"
+          :class="[link, 'inline-flex shrink-0 items-center gap-1']">
+          <component :is="nextView === 'list' ? Squares2X2Icon : ListBulletIcon" class="h-4 w-4" aria-hidden="true" />
+          {{ nextView === 'list' ? t('dashboard.viewCards') : t('dashboard.viewList') }}
+        </button>
+      </div>
+      <div v-if="myUpcoming.length && nextView === 'list'" :class="card">
+        <ul class="-my-2.5 divide-y divide-slate-100 dark:divide-slate-800">
+          <li v-for="item in myUpcoming.slice(0, LIST_SHOWN)" :key="item.id">
+            <router-link :to="{ name: 'ScheduleDetail', params: { id: item.id } }" class="flex items-center gap-3 py-2.5">
+              <span class="w-24 shrink-0 text-xs text-slate-500 dark:text-slate-400">{{ shortWhen(item) }}</span>
+              <span class="h-6 w-1 shrink-0 rounded-full" :style="{ backgroundColor: item.schedule_type?.color || '#94a3b8' }"></span>
+              <span class="min-w-0 flex-1 truncate text-sm font-medium text-slate-900 dark:text-white">{{ item.schedule_type?.name }}</span>
+              <StatusBadge :status="cancelledByMe(item) ? 'cancelled' : item.status" compact />
+            </router-link>
+          </li>
+        </ul>
+        <router-link v-if="myUpcoming.length > LIST_SHOWN" to="/calendar" :class="[link, 'mt-4 inline-block']">
+          {{ t('dashboard.andMore', { count: myUpcoming.length - LIST_SHOWN }) }}
+        </router-link>
+      </div>
+      <div v-else-if="nextByType.length" :class="['grid gap-3', nextByType.length > 1 ? 'sm:grid-cols-2' : '']">
+        <router-link v-for="next in nextByType" :key="next.id" :to="{ name: 'ScheduleDetail', params: { id: next.id } }"
+          class="page-card block overflow-hidden border-slate-200 bg-white shadow-sm transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div class="flex">
+            <span class="w-2 shrink-0" :style="{ backgroundColor: next.schedule_type?.color || '#94a3b8' }"></span>
+            <div class="flex-1 space-y-2 py-5 pl-2 pr-4 sm:p-5">
+              <div class="flex items-start justify-between gap-3">
+                <p class="text-lg font-bold text-slate-900 dark:text-white">{{ next.schedule_type?.name ?? t('calendar.scheduledEvent') }}</p>
+                <StatusBadge :status="next.status" />
+              </div>
+              <p class="text-base text-slate-700 dark:text-slate-200">{{ whenLabel(next) }}</p>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400">
+                <span v-if="companions(next)">{{ t('dashboard.with', { names: companions(next) }) }}</span>
+                <span class="font-medium text-primary-700 dark:text-primary-300">{{ countdown(next) }}</span>
+              </div>
             </div>
           </div>
-        </div>
-      </router-link>
+        </router-link>
+      </div>
       <div v-else :class="[card, 'text-center']">
         <p class="text-sm text-slate-500">{{ loadingMine ? t('schedule.loading') : (mineError ?? t('dashboard.noNext')) }}</p>
         <router-link v-if="canCreate && !loadingMine" :to="{ name: 'ScheduleNew' }" :class="[link, 'mt-2 inline-block']">
@@ -49,16 +73,7 @@
       <router-link to="/calendar" :class="[action, actionLight]"><CalendarDaysIcon class="h-5 w-5" /> {{ t('nav.calendar') }}</router-link>
     </nav>
 
-    <!-- 3. Approvers: new accounts only while someone is waiting -->
-    <router-link v-if="authStore.canApproveUsers() && badges.pendingUsers" :to="{ name: 'Users', query: { status: 'pending' } }"
-      :class="[card, 'flex items-center justify-between hover:shadow-md']">
-      <span>
-        <span :class="sectionTitle">{{ t('dashboard.usersToApprove') }}</span>
-        <span class="mt-1 block text-3xl font-bold text-slate-900 dark:text-white">{{ badges.pendingUsers }}</span>
-        <span class="text-xs text-slate-500">{{ t('dashboard.waitingDecision') }}</span>
-      </span>
-      <ChevronRightIcon class="h-5 w-5 text-slate-400" />
-    </router-link>
+    <!-- 3. Approvers -->
     <section v-if="authStore.canApprove()" class="grid gap-3 sm:grid-cols-2">
       <router-link to="/approvals" :class="[card, 'flex items-center justify-between hover:shadow-md']">
         <span>
@@ -78,25 +93,16 @@
       </div>
     </section>
 
-    <!-- 4. This week and next (also offline) -->
-    <section :class="card">
-      <div class="flex items-center justify-between">
-        <h2 :class="sectionTitle">{{ t('dashboard.thisAndNextWeek') }}</h2>
-        <router-link to="/calendar" :class="link">{{ t('dashboard.seeAgenda') }}</router-link>
-      </div>
-      <ul v-if="twoWeeks.length" class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-        <li v-for="item in twoWeeks.slice(0, 6)" :key="item.id">
-          <router-link :to="{ name: 'ScheduleDetail', params: { id: item.id } }" class="flex items-center gap-3 py-2.5">
-            <span class="w-24 shrink-0 text-xs text-slate-500 dark:text-slate-400">{{ shortWhen(item) }}</span>
-            <span class="h-6 w-1 shrink-0 rounded-full" :style="{ backgroundColor: item.schedule_type?.color || '#94a3b8' }"></span>
-            <span class="min-w-0 flex-1 truncate text-sm font-medium text-slate-900 dark:text-white">{{ item.schedule_type?.name }}</span>
-            <StatusBadge :status="cancelledByMe(item) ? 'cancelled' : item.status" compact />
-          </router-link>
-        </li>
-      </ul>
-      <p v-else class="mt-3 text-sm text-slate-500">{{ loadingMine ? t('schedule.loading') : t('dashboard.nothingTwoWeeks') }}</p>
-      <p v-if="twoWeeks.length > 6" class="mt-2 text-xs text-slate-500">{{ t('dashboard.andMore', { count: twoWeeks.length - 6 }) }}</p>
-    </section>
+    <!-- 4. New accounts to approve: only while someone is waiting -->
+    <router-link v-if="authStore.canApproveUsers() && badges.pendingUsers" :to="{ name: 'Users', query: { status: 'pending' } }"
+      :class="[card, 'flex items-center justify-between hover:shadow-md']">
+      <span>
+        <span :class="sectionTitle">{{ t('dashboard.usersToApprove') }}</span>
+        <span class="mt-1 block text-3xl font-bold text-slate-900 dark:text-white">{{ badges.pendingUsers }}</span>
+        <span class="text-xs text-slate-500">{{ t('dashboard.waitingDecision') }}</span>
+      </span>
+      <ChevronRightIcon class="h-5 w-5 text-slate-400" />
+    </router-link>
 
     <!-- 5. Notifications (full list on its own page) -->
     <section :class="card">
@@ -131,7 +137,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { CalendarDaysIcon, PlusIcon, SignalSlashIcon } from '@heroicons/vue/24/outline'
+import { useLocalStorage } from '@vueuse/core'
+import { CalendarDaysIcon, ListBulletIcon, PlusIcon, SignalSlashIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import { ChevronRightIcon } from '@heroicons/vue/20/solid'
 import { intlLocale, t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
@@ -149,7 +156,10 @@ import PrimaryWeekStrip from '../components/PrimaryWeekStrip.vue'
  * The home screen: what matters now, for the signed-in volunteer (and approvers).
  * Mostly read from data the app already has; offline it uses the saved two weeks.
  */
-const DAYS_AHEAD = 30
+/** How far ahead my next schedules are looked for (about 6 months). */
+const DAYS_AHEAD = 183
+/** Rows of the short list; the rest is on the calendar. */
+const LIST_SHOWN = 10
 const UNREAD_SHOWN = 5
 const ACTIVE: Schedule['status'][] = ['pending', 'approved']
 
@@ -195,9 +205,7 @@ const unread = ref(0)
 const notificationsError = ref<string | null>(null)
 
 async function load() {
-  const range = { start: today.value, end: addDays(today.value, DAYS_AHEAD + 1) }
-
-  const mineRequest = schedulesApi.fetchSchedules('admin', { ...range, mine: true })
+  const mineRequest = schedulesApi.fetchSchedules('admin', { start: today.value, end: addDays(today.value, DAYS_AHEAD + 1), mine: true })
     .then((result) => {
       mine.value = result.data
       offline.value = result.offline
@@ -208,7 +216,7 @@ async function load() {
 
   // only the approvers' "this week" card reads the whole shelter
   const shelterRequest = canSeeAll.value && authStore.canApprove()
-    ? schedulesApi.fetchSchedules('admin', range)
+    ? schedulesApi.fetchSchedules('admin', { start: today.value, end: addDays(today.value, 7) })
       .then((result) => (shelter.value = result.data))
       .catch(() => undefined)
     : Promise.resolve()
@@ -235,12 +243,18 @@ const upcoming = (list: Schedule[]) => list
 const myUpcoming = computed(() => upcoming(mine.value))
 /** I cancelled my attendance: listed as cancelled (so I can join again), never my "next". */
 const cancelledByMe = (schedule: Schedule) => !!schedule.cancelled_users?.some((person) => person.user_id === authStore.user?.id)
-const next = computed(() => myUpcoming.value.find((schedule) => !cancelledByMe(schedule)) ?? null)
-
-const twoWeeks = computed(() => {
-  const saved = currentWindow(new Date(now.value))
-  return myUpcoming.value.filter((schedule) => toInputDate(schedule.start) <= saved.to)
+/** The soonest of each type, soonest first. */
+const nextByType = computed(() => {
+  const types = new Set<number | null>()
+  return myUpcoming.value.filter((schedule) => {
+    const type = schedule.schedule_type?.id ?? null
+    if (cancelledByMe(schedule) || types.has(type)) return false
+    types.add(type)
+    return true
+  })
 })
+// kept on this device
+const nextView = useLocalStorage<'cards' | 'list'>('homeNextView', 'cards')
 
 /** This week (Monday to Sunday) across the shelter. */
 const weekSummary = computed(() => {
