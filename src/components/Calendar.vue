@@ -237,8 +237,52 @@ function toCalendarEvent(schedule: Schedule) {
     start: schedule.start,
     end: end ?? undefined,
     allDay: schedule.all_day,
-    extendedProps: { status: schedule.status, typeColor: schedule.schedule_type?.color },
+    extendedProps: {
+      status: schedule.status,
+      typeColor: schedule.schedule_type?.color,
+      // ⚠️ waiting for an experienced volunteer to join (see eventContent)
+      label: (schedule.needs_independent ? '⚠️ ' : '') + (schedule.schedule_type?.name ?? t('calendar.scheduledEvent')),
+      // who goes: the person it is booked by, then the ones going with them
+      names: [
+        personName(schedule.user?.name, schedule.user?.inactive, t('common.inactive')),
+        ...(schedule.schedule_users ?? []).map((person) => personName(person.name, person.inactive, t('common.inactive'))),
+      ].filter(Boolean),
+    },
   }
+}
+
+// The event's own content, by view (the compact views draw theirs, see DayEventList):
+// - month and week timesheet, little room: "9:00 ● Abrigo (2)", the name wrapping to a second line
+// - day and list, more room: "17:00 ● Abrigo", then who goes, one per line (the list has its own time column)
+const SHORT_LABEL_VIEWS = ['dayGridMonth', 'timeGridWeek']
+const PEOPLE_VIEWS = ['timeGridDay', 'listWeek']
+const eventContent = (arg: any) => {
+  const short = SHORT_LABEL_VIEWS.includes(arg.view.type)
+  if (!short && !PEOPLE_VIEWS.includes(arg.view.type)) return true
+  const props = arg.event.extendedProps ?? {}
+  const names: string[] = props.names ?? []
+  const element = (tag: string, className: string, text?: string) => {
+    const node = document.createElement(tag)
+    node.className = className
+    if (text !== undefined) node.textContent = text
+    return node
+  }
+
+  const row = element('span', 'month-event')
+  if (arg.timeText && !arg.event.allDay && arg.view.type !== 'listWeek') {
+    row.append(element('span', 'month-event-time', arg.timeText.replace(/^0(\d)/, '$1')))
+  }
+  const dot = element('span', 'schedule-type-dot')
+  if (props.typeColor) dot.style.backgroundColor = props.typeColor
+  row.append(dot, element('span', 'month-event-title', props.label + (short && names.length ? ` (${names.length})` : '')))
+  if (short) {
+    row.title = arg.event.title
+    return { domNodes: [row] }
+  }
+
+  const people = element('span', 'event-people')
+  names.forEach((name) => people.append(element('span', 'event-person', name)))
+  return { domNodes: [row, people] }
 }
 
 // FullCalendar says when it is fetching the visible range (mount, view change, prev/next)
@@ -279,6 +323,8 @@ const handleEventsSet = (events: any[]) => {
     allDay: event.allDay,
     status: event.extendedProps?.status,
     typeColor: event.extendedProps?.typeColor,
+    label: event.extendedProps?.label,
+    names: event.extendedProps?.names,
   }))
 }
 
@@ -323,6 +369,7 @@ const calendarOptions = computed(() => ({
   ...(hours.value.max ? { slotMaxTime: hours.value.max } : {}),
   eventClick: handleEventClick,
   dateClick: handleDateClick,
+  eventContent,
   eventDidMount: handleEventDidMount,
   eventsSet: handleEventsSet,
 }))
@@ -471,7 +518,8 @@ const handleEventClick = (info: any) => openSchedule(info.event.id)
 const handleEventDidMount = (info: any) => {
   const color = info.event.extendedProps?.typeColor
   const title = info.el.querySelector('.fc-list-event-title a') || info.el.querySelector('.fc-event-title')
-  if (!color || !title || title.querySelector('.schedule-type-dot')) return
+  // the month view draws its own (see monthEventContent)
+  if (!color || !title || info.el.querySelector('.schedule-type-dot')) return
 
   const dot = document.createElement('span')
   dot.className = 'schedule-type-dot'
@@ -554,6 +602,33 @@ const handleEventDidMount = (info: any) => {
 .schedule-type-dot {
   @apply mr-1 inline-block h-2 w-2 shrink-0 rounded-full align-middle ring-[1.5px] ring-white/90 sm:h-2.5 sm:w-2.5;
 }
+
+/* month view and week timesheet: the type's name goes to the next line when the day is too
+   narrow, at most two lines (then "…"); see monthEventContent */
+.filament-calendar .fc-daygrid-event,
+.filament-calendar .fc-timegrid-event .fc-event-main {
+  @apply min-w-0 overflow-hidden whitespace-normal;
+}
+.month-event {
+  @apply flex min-w-0 flex-1 flex-wrap items-center gap-x-1 text-[10px] font-bold leading-tight sm:text-xs;
+}
+.month-event-time {
+  @apply shrink-0 font-semibold;
+}
+.month-event .schedule-type-dot {
+  @apply mr-0;
+}
+.month-event-title {
+  @apply line-clamp-2 min-w-0 max-w-full break-words;
+}
+/* day and list views: who goes, one per line under the type */
+.event-people {
+  @apply mt-0.5 block;
+}
+.event-person {
+  @apply block truncate text-[11px] font-medium leading-snug opacity-90 sm:text-xs;
+}
+
 .fc-timegrid-now-indicator-line {
   @apply border-primary-500 !important;
 }

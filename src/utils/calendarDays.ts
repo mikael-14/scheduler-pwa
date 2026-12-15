@@ -8,6 +8,10 @@ export interface DayEvent {
   allDay: boolean
   status?: string
   typeColor?: string
+  /** the type's name ("⚠️ " in front while it waits for an experienced volunteer) */
+  label?: string
+  /** who goes: the person it is booked by, then the ones going with them */
+  names?: string[]
 }
 
 /** A schedule on one day: its start time there ("…" when it started on an earlier day). */
