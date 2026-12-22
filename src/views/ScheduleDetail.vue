@@ -22,10 +22,17 @@
             <p class="min-w-0 text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
               {{ schedule.schedule_type?.name ?? t('calendar.scheduledEvent') }}
             </p>
-            <StatusBadge :status="schedule.status" class="shrink-0" />
+            <!-- whoever may change its status (can.statuses): the badge opens the choices -->
+            <button v-if="online && statusChoices.length" type="button" @click="statusSheetOpen = true"
+              :aria-label="t('statusSheet.change')" :title="t('statusSheet.change')" aria-haspopup="dialog"
+              class="-m-1 inline-flex shrink-0 items-center gap-0.5 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300">
+              <StatusBadge :status="schedule.status" />
+              <ChevronDownIcon class="h-4 w-4" aria-hidden="true" />
+            </button>
+            <StatusBadge v-else :status="schedule.status" class="shrink-0" />
           </div>
           <!-- editing: the date or the Edit button, always on one row (a long date wraps inside its
-               own space); once it started, only its description (the same page with the rest locked) -->
+               own space); once it started, staff change only the internal note (the rest locked) -->
           <div class="mt-1 flex items-center justify-between gap-3">
             <h1 class="min-w-0 text-xl font-bold text-slate-900 dark:text-white">
               <button v-if="online && canEdit" type="button" @click="edit" :title="editLabel"
@@ -69,7 +76,7 @@
                 <InactiveBadge v-if="schedule.user?.inactive" class="ml-1 align-middle" />
               </span>
               <!-- about the whole schedule: cancel it (before the start), or the owner did not come (after) -->
-              <span v-if="online && (schedule.can.cancel || schedule.can.not_shown)" class="flex shrink-0 gap-2 whitespace-nowrap">
+              <span v-if="online && (schedule.can.cancel || schedule.can.not_shown || schedule.can.reopen)" class="flex shrink-0 gap-2 whitespace-nowrap">
                 <button v-if="schedule.can.not_shown" type="button" @click="notShown"
                   :class="[SMALL_BUTTON, 'font-medium border border-info-300 text-info-700 hover:bg-info-50 dark:border-info-800 dark:text-info-400 dark:hover:bg-info-950']">
                   <EyeSlashIcon class="h-4 w-4" aria-hidden="true" />
@@ -79,6 +86,12 @@
                   :class="[SMALL_BUTTON, 'font-medium', ACTION_BUTTON.cancel]">
                   <MinusCircleIcon class="h-4 w-4" aria-hidden="true" />
                   {{ t('schedule.cancelSchedule') }}
+                </button>
+                <!-- my cancelled schedule, before it starts: back on, pending again -->
+                <button v-if="schedule.can.reopen" type="button" @click="reopen"
+                  :class="[SMALL_BUTTON, 'font-medium border border-primary-300 text-primary-700 hover:bg-primary-50 dark:border-primary-800 dark:text-primary-400 dark:hover:bg-primary-950']">
+                  <ArrowUturnLeftIcon class="h-4 w-4" aria-hidden="true" />
+                  {{ t('schedule.reopen') }}
                 </button>
               </span>
             </dd>
@@ -125,16 +138,25 @@
             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('schedule.cancelledParticipants') }}</dt>
             <dd class="mt-1 flex flex-wrap gap-1.5">
               <span v-for="person in schedule.cancelled_users" :key="person.user_id"
+                :title="person.back_when_approved ? t('schedule.backWhenApproved') : undefined"
                 class="inline-flex items-center gap-1.5 rounded-full bg-slate-50 py-0.5 pl-0.5 pr-2 text-xs text-slate-400 line-through opacity-75 dark:bg-slate-800/50 dark:text-slate-500">
                 <UserAvatar :name="person.name ?? '?'" :src="person.avatar_url" size="h-5 w-5" class="grayscale" />
                 {{ person.name ?? '?' }}
+                <ClockIcon v-if="person.back_when_approved" class="h-3.5 w-3.5" aria-hidden="true" />
                 <InactiveBadge v-if="person.inactive" />
               </span>
+            </dd>
+            <!-- taken off when it went back to pending: put back on by themselves once approved -->
+            <dd v-if="schedule.cancelled_users.some(p => p.back_when_approved)"
+              class="mt-1 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+              <ClockIcon class="h-3.5 w-3.5" aria-hidden="true" />
+              {{ t('schedule.backWhenApproved') }}
             </dd>
           </div>
           <div v-if="schedule.description" class="sm:col-span-2">
             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('schedule.description') }}</dt>
             <dd class="mt-1 whitespace-pre-line text-sm text-slate-900 dark:text-white">{{ schedule.description }}</dd>
+            <dd v-if="descriptionByline" class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ descriptionByline }}</dd>
           </div>
           <div v-if="schedule.internal_note" class="sm:col-span-2">
             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('schedule.internalNote') }}</dt>
@@ -169,21 +191,28 @@
             </button>
           </div>
         </div>
+
+        <!-- the message thread: updates, information... (not on the copy saved on the device) -->
+        <ScheduleMessages v-if="!schedule.offline" :key="messagesVersion" :schedule-id="schedule.id" :online="online"
+          class="border-t border-slate-100 pt-4 dark:border-slate-800" />
       </div>
     </article>
+
+    <StatusSheet v-if="schedule" :open="statusSheetOpen" :current="schedule.status" :choices="statusChoices"
+      :reopening="schedule.can.reopen" @choose="chooseStatus" @close="statusSheetOpen = false" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CheckCircleIcon, ChevronLeftIcon, ClockIcon, ExclamationTriangleIcon, EyeSlashIcon, MinusCircleIcon, PencilSquareIcon, UserMinusIcon, UserPlusIcon, XCircleIcon, XMarkIcon } from '@heroicons/vue/20/solid'
+import { ArrowUturnLeftIcon, CheckCircleIcon, ChevronDownIcon, ChevronLeftIcon, ClockIcon, ExclamationTriangleIcon, EyeSlashIcon, MinusCircleIcon, PencilSquareIcon, UserMinusIcon, UserPlusIcon, XCircleIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 import { slotPeople } from '../utils/slots'
 import { ACTION_BUTTON } from '../utils/statusStyle'
 import { t } from '../i18n'
 import { schedulesApi, type Schedule, type ScheduleParticipant } from '../api/schedules'
 import { apiErrorMessage, isNetworkError } from '../utils/apiError'
-import { formatPeriod } from '../utils/datetime'
+import { formatPeriod, formatServerDateTime } from '../utils/datetime'
 import { useToastStore } from '../stores/toast'
 import { useDialogStore } from '../stores/dialog'
 import { useConnectionStore } from '../stores/connection'
@@ -193,6 +222,8 @@ import ApprovalProblem from '../components/common/ApprovalProblem.vue'
 import UserAvatar from '../components/common/UserAvatar.vue'
 import InactiveBadge from '../components/common/InactiveBadge.vue'
 import AddToCalendar from '../components/common/AddToCalendar.vue'
+import StatusSheet from '../components/common/StatusSheet.vue'
+import ScheduleMessages from '../components/ScheduleMessages.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -208,8 +239,24 @@ const period = computed(() => schedule.value
   ? formatPeriod(schedule.value.start, schedule.value.end, schedule.value.all_day, t('approvals.allDay'))
   : '')
 // every action needs the server: none on the saved copy, none without a connection
-const canEdit = computed(() => !!(schedule.value?.can.update || schedule.value?.can.update_description))
-const editLabel = computed(() => (schedule.value?.can.update ? t('schedule.edit') : t('schedule.editDescription')))
+// once it started the description is fixed: staff still change the internal note (can.update_note);
+// the status changes from its badge (the status sheet), not in the edit form
+const canEdit = computed(() => !!(schedule.value?.can.update || schedule.value?.can.update_note))
+// the statuses it may go to (can.statuses, without the one it has): the badge opens them
+const statusChoices = computed(() => (schedule.value?.can.statuses ?? []).filter(s => s !== schedule.value?.status))
+const statusSheetOpen = ref(false)
+const editLabel = computed(() => t('schedule.edit'))
+// who wrote the description, and when
+const descriptionByline = computed(() => {
+  const by = schedule.value?.description_by
+  if (!by) return ''
+  const at = schedule.value?.description_at
+  return at
+    ? t('schedule.descriptionByAt', { name: by.name, date: formatServerDateTime(at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
+    : t('schedule.descriptionBy', { name: by.name })
+})
+// remounts the message thread after an action that posted to it (a cancel or a decision with a message)
+const messagesVersion = ref(0)
 const edit = () => router.push({ name: 'ScheduleEdit', params: { id: schedule.value!.id } })
 // my chip is in the participants list (it carries the leave ✕)
 const amListed = computed(() => !!schedule.value?.schedule_users.some(p => p.user_id === authStore.user?.id))
@@ -235,22 +282,52 @@ const load = async () => {
 
 const goBack = () => (window.history.length > 1 ? router.back() : router.push({ name: 'Calendar' }))
 
-const cancel = () => dialog.confirm({
-  title: t('schedule.cancelTitle'),
-  message: t('schedule.cancelBody'),
-  tone: 'warning',
-  confirmLabel: t('schedule.cancelSchedule'),
-  cancelLabel: t('schedule.keep'),
-  onConfirm: async () => {
+/**
+ * With people on it, cancelling only takes its owner off: the system hands it over to the first
+ * to join (`hand_over_to`), without naming them here. The same when an admin does it; to cancel
+ * it for everyone, an admin picks Cancelled from its status badge (chooseStatus).
+ */
+const cancel = () => {
+  const current = schedule.value!
+  const mine = current.user_id === authStore.user?.id
+  const owner = current.user?.name ?? ''
+
+  const run = async (text = '') => {
     try {
-      schedule.value = await schedulesApi.cancelSchedule(schedule.value!.id)
-      toast.success(t('schedule.cancelled'))
+      schedule.value = await schedulesApi.cancelSchedule(current.id, 'admin', false, text || undefined)
+      toast.success(schedule.value.user_id === current.user_id
+        ? t('schedule.cancelled')
+        : mine ? t('schedule.cancelledMine') : t('schedule.cancelledOwner', { owner }))
+      if (text) messagesVersion.value++ // posted in its messages
     } catch (e) {
       toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
       if (isNetworkError(e)) throw e // keep the dialog open to retry
     }
-  },
-})
+  }
+
+  const options = current.hand_over_to
+    ? {
+        title: mine ? t('schedule.cancelMineTitle') : t('schedule.cancelOwnerTitle', { owner }),
+        message: mine ? t('schedule.cancelMineBody') : t('schedule.cancelOwnerBody', { owner }),
+        tone: 'warning' as const,
+        confirmLabel: mine ? t('schedule.cancelMine') : t('schedule.cancelOwner', { owner }),
+        cancelLabel: t('schedule.keep'),
+        onConfirm: run,
+      }
+    : {
+        title: t('schedule.cancelTitle'),
+        message: t('schedule.cancelBody'),
+        tone: 'warning' as const,
+        confirmLabel: t('schedule.cancelSchedule'),
+        cancelLabel: t('schedule.keep'),
+        onConfirm: run,
+      }
+
+  // its owner may say why, posted in its messages; someone else (a manager) just confirms
+  return mine
+    ? dialog.prompt({ ...options, field: { label: t('schedule.cancelMessage'), help: t('schedule.cancelMessageHelp'), maxLength: 2000, rows: 3 } })
+    : dialog.confirm({ ...options, onConfirm: () => run() })
+}
 
 /** Admins, once it started: the owner did not come. Optional message, as when deciding. */
 const notShown = () => {
@@ -263,10 +340,12 @@ const notShown = () => {
     confirmLabel: t('schedule.markNotShown'),
     cancelLabel: t('approvals.cancel'),
     field: { label: t('approvals.message'), help: t('approvals.messageHelp'), maxLength: 1000, rows: 3 },
-    onConfirm: async (text) => {
+    check: { label: t('approvals.postMessage'), help: t('approvals.postMessageHelp'), value: true },
+    onConfirm: async (text, post) => {
       try {
-        schedule.value = await schedulesApi.markNotShown(current.id, text)
+        schedule.value = await schedulesApi.markNotShown(current.id, text, post)
         toast.success(t('schedule.markedNotShown'))
+        if (text && post) messagesVersion.value++
       } catch (e) {
         toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
         if (isNetworkError(e)) throw e
@@ -295,7 +374,7 @@ const participantNotShown = (participant: ScheduleParticipant) => dialog.confirm
   },
 })
 
-/** Same dialog as the Approvals screen: an optional message for the internal note. */
+/** Same dialog as the Approvals screen: an optional message for the internal note (and its messages). */
 const decide = (action: 'approve' | 'reject') => {
   const approve = action === 'approve'
   const current = schedule.value!
@@ -307,15 +386,54 @@ const decide = (action: 'approve' | 'reject') => {
     confirmLabel: t(approve ? 'approvals.approve' : 'approvals.reject'),
     cancelLabel: t('approvals.cancel'),
     field: { label: t('approvals.message'), help: t('approvals.messageHelp'), maxLength: 1000, rows: 3 },
-    onConfirm: async (text) => {
+    check: { label: t('approvals.postMessage'), help: t('approvals.postMessageHelp'), value: true },
+    onConfirm: async (text, post) => {
       try {
-        await (approve ? schedulesApi.approve(current.id, text) : schedulesApi.reject(current.id, text))
+        await (approve ? schedulesApi.approve(current.id, text, post) : schedulesApi.reject(current.id, text, post))
         toast.success(t(approve ? 'approvals.approved' : 'approvals.rejected'))
+        if (text && post) messagesVersion.value++
       } catch (e) {
         toast.error(apiErrorMessage(e, t('approvals.decisionFailed')))
         if (isNetworkError(e)) throw e
       }
       await load()
+    },
+  })
+}
+
+/**
+ * A status from the sheet. Its owner's cancelled schedule back to pending is reopening it, and
+ * "did not show" has its own dialog; any other goes as a status change with an optional message
+ * (the internal note, and its messages), as deciding does. Cancelled this way is for everyone.
+ */
+const chooseStatus = (status: string) => {
+  statusSheetOpen.value = false
+  const current = schedule.value!
+
+  if (status === 'pending' && current.can.reopen) return reopen()
+  if (status === 'not_shown' && current.can.not_shown) return notShown()
+
+  const label = t(`status.${status}`)
+  const tone = status === 'approved' ? 'success' : status === 'pending' ? 'warning' : status === 'not_shown' ? 'info' : 'danger'
+
+  dialog.prompt({
+    title: t('statusSheet.confirmTitle', { status: label }),
+    message: `${current.user?.name ?? ''} · ${current.schedule_type?.name ?? ''} · ${period.value}\n${t(`statusSheet.to.${status}`)}`,
+    tone,
+    confirmLabel: t('statusSheet.confirm', { status: label }),
+    cancelLabel: t('approvals.cancel'),
+    field: { label: t('approvals.message'), help: t('approvals.messageHelp'), maxLength: 1000, rows: 3 },
+    check: { label: t('approvals.postMessage'), help: t('approvals.postMessageHelp'), value: true },
+    onConfirm: async (text, post) => {
+      try {
+        schedule.value = await schedulesApi.changeStatus(current.id, status as Schedule['status'], text?.trim() || undefined, post)
+        toast.success(t('statusSheet.changed', { status: label }))
+        if (text?.trim() && post) messagesVersion.value++
+      } catch (e) {
+        toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
+        if (isNetworkError(e)) throw e
+        await load()
+      }
     },
   })
 }
@@ -337,16 +455,41 @@ const join = () => dialog.confirm({
   },
 })
 
-const leave = () => dialog.confirm({
+// my cancelled schedule back on: pending again, waiting for approval; the people cancelled with
+// it are told they can join again (with the message, if any)
+const reopen = () => dialog.prompt({
+  title: t('schedule.reopenTitle'),
+  message: t('schedule.reopenBody'),
+  tone: 'info',
+  confirmLabel: t('schedule.reopen'),
+  cancelLabel: t('schedule.notNow'),
+  field: { label: t('schedule.cancelMessage'), help: t('schedule.reopenMessageHelp'), maxLength: 2000, rows: 3 },
+  onConfirm: async (text) => {
+    try {
+      schedule.value = await schedulesApi.reopen(schedule.value!.id, text)
+      toast.success(t('schedule.reopened'))
+      if (text?.trim()) messagesVersion.value++
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
+      if (isNetworkError(e)) throw e
+      await load()
+    }
+  },
+})
+
+// may say why: posted in its messages, and quoted in the notice the others get
+const leave = () => dialog.prompt({
   title: t('schedule.leaveTitle'),
   message: t('schedule.leaveBody'),
   tone: 'warning',
   confirmLabel: t('schedule.leave'),
   cancelLabel: t('schedule.keep'),
-  onConfirm: async () => {
+  field: { label: t('schedule.cancelMessage'), help: t('schedule.cancelMessageHelp'), maxLength: 2000, rows: 3 },
+  onConfirm: async (text) => {
     try {
-      schedule.value = await schedulesApi.leave(schedule.value!.id)
+      schedule.value = await schedulesApi.leave(schedule.value!.id, text)
       toast.success(t('schedule.left'))
+      if (text?.trim()) messagesVersion.value++
     } catch (e) {
       toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
       if (isNetworkError(e)) throw e

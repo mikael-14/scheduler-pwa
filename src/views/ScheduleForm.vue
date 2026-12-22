@@ -26,11 +26,16 @@
         {{ t('schedule.offlineHint') }}
       </p>
 
-      <!-- started: only the description changes (people who did not come are marked on its page) -->
+      <!-- started: only the staff's internal note changes (updates go in its messages, people who
+           did not come are marked on its page) -->
       <p v-if="notesOnly"
         class="rounded-lg bg-slate-100 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-        {{ t('schedule.startedOnlyDescription') }}
+        {{ t('schedule.startedOnlyNote') }}
       </p>
+
+      <!-- the status is not changed here: from the badge on the schedule's page (StatusSheet),
+           with a message, as each decision -->
+      <FieldError :errors="errors.status" />
 
       <!-- Type -->
       <fieldset :disabled="notesOnly">
@@ -190,14 +195,16 @@
         </button>
 
         <div v-show="notesOpen" id="schedule-notes" class="space-y-4 border-t border-slate-200 px-3 py-4 dark:border-slate-700">
-          <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+          <!-- fixed once it started: updates go in its messages -->
+          <label v-if="!notesOnly" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
             {{ t('schedule.description') }}
             <textarea v-model="form.description" rows="3" maxlength="255" :class="inputClass"></textarea>
             <FieldError :errors="errors.description" />
           </label>
 
-          <!-- Staff only. No status here: a new schedule is pending; it is approved / rejected,
-            cancelled or marked as not shown from its page, and completed by the server -->
+          <!-- Staff only. A new schedule is pending; it is approved / rejected, cancelled or marked
+            as not shown from its page (or, by admins and managers, with the status above), and
+            completed by the server -->
           <label v-if="seesNote" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
             {{ t('schedule.internalNote') }}
             <textarea v-model="form.internal_note" rows="2" maxlength="255" :class="inputClass"></textarea>
@@ -471,7 +478,8 @@ async function load() {
     options.value = formOptions
 
     if (schedule) {
-      if (!schedule.can.update && !schedule.can.update_description) {
+      // nothing to edit here (its status changes from its page): back to it
+      if (!schedule.can.update && !schedule.can.update_note) {
         router.replace({ name: 'ScheduleDetail', params: { id: schedule.id } })
         return
       }
@@ -507,11 +515,9 @@ async function load() {
   }
 }
 
-/** Started: the API takes only the description (and the staff's internal note). */
+/** Started: the API takes only the staff's internal note (the description is fixed). */
 function notesPayload(): Partial<ScheduleInput> {
-  const input: Partial<ScheduleInput> = { description: form.description.trim() || null }
-  if (seesNote.value) input.internal_note = form.internal_note.trim() || null
-  return input
+  return { internal_note: form.internal_note.trim() || null }
 }
 
 function payload(): ScheduleInput {
@@ -554,9 +560,13 @@ async function submit() {
 
   saving.value = true
   try {
-    const saved = isEdit.value
-      ? await schedulesApi.updateSchedule(route.params.id as string, notesOnly.value ? notesPayload() : payload())
-      : await schedulesApi.createSchedule(payload())
+    let saved: { id: number } | null = null
+    if (!isEdit.value) {
+      saved = await schedulesApi.createSchedule(payload())
+    } else {
+      const id = route.params.id as string
+      saved = await schedulesApi.updateSchedule(id, notesOnly.value ? notesPayload() : payload())
+    }
     toast.success(t(isEdit.value ? 'schedule.saved' : 'schedule.created'))
     router.replace({ name: 'ScheduleDetail', params: { id: saved.id } })
   } catch (e: any) {

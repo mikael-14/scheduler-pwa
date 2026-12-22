@@ -7,7 +7,7 @@ export interface AppNotification {
   title: string
   body: string
   status: 'success' | 'danger' | 'warning' | 'info' | string
-  /** what it is about: pending_approval, new_user, schedule_status, schedule_updated, coverage, participant_added, participant_removed, booked_for_you, announcement, account, other */
+  /** what it is about: pending_approval, new_user, schedule_status, schedule_updated, schedule_message, coverage, participant_added, participant_removed, booked_for_you, announcement, account, other */
   kind?: string
   path: string
   /** one link per day of a coverage summary ("terça-feira, 24 de novembro (amanhã)" → its booking form) */

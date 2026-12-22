@@ -12,7 +12,6 @@ export interface ScheduleParticipant {
   /** deactivated or rejected account: still shown on the schedules it is on, marked */
   inactive?: boolean;
   status?: ScheduleStatus;
-  description?: string | null;
   /** the schedule's owner (or an admin), once it started: this person did not come */
   can_mark_not_shown?: boolean;
 }
@@ -24,6 +23,9 @@ export interface Schedule {
   end: string | null;
   all_day: boolean;
   description: string | null;
+  /** who last wrote the description, and when (null: none, or nobody known) */
+  description_by?: { id: number; name: string; inactive?: boolean } | null;
+  description_at?: string | null;
   /** staff only */
   internal_note?: string | null;
   status: ScheduleStatus;
@@ -33,26 +35,58 @@ export interface Schedule {
   user: { id: number; name: string; avatar_url?: string | null; inactive?: boolean } | null;
   schedule_users: ScheduleParticipant[];
   /** who cancelled their attendance (or was taken off): shown as cancelled, never counted */
-  cancelled_users?: { id: number; user_id: number; name?: string | null; avatar_url?: string | null; inactive?: boolean; cancelled_at?: string | null }[];
+  cancelled_users?: { id: number; user_id: number; name?: string | null; avatar_url?: string | null; inactive?: boolean; cancelled_at?: string | null;
+    /** taken off when it went back to pending: back on once it is approved again */
+    back_when_approved?: boolean }[];
   /** what the signed-in user may do with it */
   can: {
     /** cancel: its creator, before it starts (there is no delete outside the admin panel) */
     update: boolean; cancel: boolean; approve: boolean;
-    /** once it started (update is false): only the description (and the staff's internal note) */
-    update_description?: boolean;
+    /** once it started (update is false), staff: only the internal note (the description is fixed) */
+    update_note?: boolean;
     /** admins, once it started: its owner did not come */
     not_shown?: boolean;
     /** join / leave someone else's schedule */
     join?: boolean; leave?: boolean;
+    /** its owner puts their cancelled schedule back on (pending again), before it starts */
+    reopen?: boolean;
+    /** the statuses its badge offers (StatusSheet), the current one first: admins and the type's
+     *  managers, and its owner back to pending once cancelled (empty or missing = no choice) */
+    statuses?: ScheduleStatus[];
   };
   /** approvers, pending primary schedules: why it cannot be approved yet (null = it can) */
   approval_problem?: string | null;
   /** pending primary schedule waiting for someone who may go alone (an Experiente) to join */
   needs_independent?: boolean;
+  /**
+   * who may cancel it: the participant who takes it over when its owner cancels (the first to
+   * join); null = cancelling cancels it for everyone
+   */
+  hand_over_to?: { user_id: number; name: string } | null;
   /** booked on a slot (shift): its comment and how many people it has / takes (null = no limit) */
   slot?: { id: number; comment: string | null; capacity: number | null; people: number } | null;
   /** set when it comes from the copy saved on the device (no connection) */
   offline?: boolean;
+}
+
+/**
+ * A message of a schedule's thread (see ScheduleMessageTransformer). A deleted one keeps its
+ * place without its text. Its author may edit / delete it until `editable_until`; staff may
+ * delete any, any time (`can.delete_until` null).
+ */
+export interface ScheduleMessage {
+  id: number;
+  schedule_id: number;
+  /** null: the account was deleted */
+  user: { id: number; name: string; avatar_url?: string | null; inactive?: boolean } | null;
+  /** null when deleted */
+  body: string | null;
+  deleted: boolean;
+  edited: boolean;
+  created_at: string;
+  edited_at: string | null;
+  editable_until: string | null;
+  can: { edit: boolean; delete: boolean; delete_until?: string | null };
 }
 
 /** A calendar range of schedules; `offline` when read from the device, `complete` when it covers the whole range. */
@@ -246,6 +280,11 @@ function rangeDays(filters: ScheduleFilters): { from: string; to: string } {
   return { from, to: end.toISOString().slice(0, 10) };
 }
 
+/** A decision's body: the optional message, and whether it also goes in the schedule's messages. */
+function decisionBody(message: string | undefined, postMessage: boolean): Record<string, unknown> {
+  return message ? { message, post_message: postMessage } : {};
+}
+
 export const schedulesApi = {
   /**
    * Schedules of a calendar range. Without a connection, the copy saved on the device (this
@@ -324,9 +363,28 @@ export const schedulesApi = {
     return response.data.data || response.data;
   },
 
-  /** Its creator cancels it (pending or approved) before it starts; schedules are never deleted here. */
-  async cancelSchedule(id: number | string, panel = 'admin'): Promise<Schedule> {
-    return this.updateSchedule(id, { status: 'cancelled' }, panel);
+  /**
+   * Changes only its status (the status sheet: one of `can.statuses`), with an optional message:
+   * by staff added to its internal note and, unless `postMessage` is false, posted in its
+   * messages. Cancelled this way is cancelled for everyone; its owner back to pending reopens it.
+   */
+  async changeStatus(id: number | string, status: ScheduleStatus, message?: string, postMessage = true, panel = 'admin'): Promise<Schedule> {
+    const response = await axiosInstance.patch(`/${panel}/schedules/${id}`, { status, ...decisionBody(message, postMessage) });
+    syncOfflineData();
+    return response.data.data || response.data;
+  },
+
+  /**
+   * Its creator cancels it (pending or approved) before it starts; schedules are never deleted here.
+   * With people on it, the owner only cancels their own place: the first participant to join takes
+   * it over (`hand_over_to`). For someone else (an admin), `everyone` false hands it over the same
+   * way (the cancel button); true (the default, as a status change from the edit form) cancels it
+   * for everyone. `message` (optional, why) is posted in its messages by the canceller.
+   */
+  async cancelSchedule(id: number | string, panel = 'admin', everyone = true, message?: string): Promise<Schedule> {
+    const response = await axiosInstance.patch(`/${panel}/schedules/${id}`, { status: 'cancelled', everyone, ...(message ? { message } : {}) });
+    syncOfflineData();
+    return response.data.data || response.data;
   },
 
   /**
@@ -351,27 +409,64 @@ export const schedulesApi = {
     return response.data.data;
   },
 
-  async leave(id: number | string, panel = 'admin'): Promise<Schedule> {
-    const response = await axiosInstance.delete(`/${panel}/schedules/${id}/participation`);
+  /** My cancelled schedule back on: pending again; an optional message goes in its messages. */
+  async reopen(id: number | string, message?: string, panel = 'admin'): Promise<Schedule> {
+    const response = await axiosInstance.post(`/${panel}/schedules/${id}/reopen`,
+      message?.trim() ? { message } : {});
     syncOfflineData();
     return response.data.data;
   },
 
-  /** The optional message is appended to the schedule's internal note (visible to staff only). */
-  async approve(id: number | string, message?: string, panel = 'admin') {
-    await axiosInstance.post(`/${panel}/schedules/${id}/approve`, message ? { message } : {});
+  /** Cancel my attendance; an optional message (why) is posted in the schedule's messages. */
+  async leave(id: number | string, message?: string, panel = 'admin'): Promise<Schedule> {
+    const response = await axiosInstance.delete(`/${panel}/schedules/${id}/participation`,
+      message?.trim() ? { data: { message } } : undefined);
+    syncOfflineData();
+    return response.data.data;
+  },
+
+  /**
+   * The optional message is appended to the schedule's internal note (visible to staff only) and,
+   * with `postMessage` (the default), posted in its messages for the people on it.
+   */
+  async approve(id: number | string, message?: string, postMessage = true, panel = 'admin') {
+    await axiosInstance.post(`/${panel}/schedules/${id}/approve`, decisionBody(message, postMessage));
     syncOfflineData();
   },
 
-  async reject(id: number | string, message?: string, panel = 'admin') {
-    await axiosInstance.post(`/${panel}/schedules/${id}/reject`, message ? { message } : {});
+  async reject(id: number | string, message?: string, postMessage = true, panel = 'admin') {
+    await axiosInstance.post(`/${panel}/schedules/${id}/reject`, decisionBody(message, postMessage));
     syncOfflineData();
   },
 
-  /** Admins, once it started: its owner did not come. The optional message goes to the internal note. */
-  async markNotShown(id: number | string, message?: string, panel = 'admin'): Promise<Schedule> {
-    const response = await axiosInstance.post(`/${panel}/schedules/${id}/not-shown`, message ? { message } : {});
+  /** Admins, once it started: its owner did not come. The optional message as for approve. */
+  async markNotShown(id: number | string, message?: string, postMessage = true, panel = 'admin'): Promise<Schedule> {
+    const response = await axiosInstance.post(`/${panel}/schedules/${id}/not-shown`, decisionBody(message, postMessage));
     syncOfflineData();
+    return response.data.data;
+  },
+
+  /** The schedule's message thread, oldest first. */
+  async fetchMessages(id: number | string, panel = 'admin'): Promise<ScheduleMessage[]> {
+    const response = await axiosInstance.get(`/${panel}/schedules/${id}/messages`);
+    return response.data.data ?? [];
+  },
+
+  /** Anyone who can see the schedule; its owner and the people on it are told. */
+  async postMessage(id: number | string, body: string, panel = 'admin'): Promise<ScheduleMessage> {
+    const response = await axiosInstance.post(`/${panel}/schedules/${id}/messages`, { body });
+    return response.data.data;
+  },
+
+  /** Its author, within the edit window. */
+  async updateMessage(id: number | string, messageId: number, body: string, panel = 'admin'): Promise<ScheduleMessage> {
+    const response = await axiosInstance.patch(`/${panel}/schedules/${id}/messages/${messageId}`, { body });
+    return response.data.data;
+  },
+
+  /** Its author within the edit window, or staff; returns it as deleted. */
+  async deleteMessage(id: number | string, messageId: number, panel = 'admin'): Promise<ScheduleMessage> {
+    const response = await axiosInstance.delete(`/${panel}/schedules/${id}/messages/${messageId}`);
     return response.data.data;
   },
 

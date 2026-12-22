@@ -1,7 +1,13 @@
 <template>
-  <!-- a copy of this schedule in the phone's calendar (later changes don't follow: see Settings) -->
-  <div class="space-y-2">
-    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('addToCalendar.title') }}</p>
+  <!-- a copy of this schedule in the phone's calendar (later changes don't follow: see Settings);
+       closed until wanted, so the messages below stay close -->
+  <details class="group">
+    <summary class="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 [&::-webkit-details-marker]:hidden">
+      <CalendarDaysIcon class="h-4 w-4" aria-hidden="true" />
+      {{ t('addToCalendar.title') }}
+      <ChevronDownIcon class="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+    </summary>
+    <div class="mt-2 space-y-2">
     <!-- two equal columns, side by side even on a narrow phone -->
     <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       <template v-for="option in options" :key="option">
@@ -20,12 +26,13 @@
       {{ t('addToCalendar.help') }}
       <RouterLink :to="{ name: 'Settings', hash: '#phone-calendar' }" class="font-medium underline">{{ t('addToCalendar.helpLink') }}</RouterLink>
     </p>
-  </div>
+    </div>
+  </details>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ArrowDownTrayIcon, ArrowPathIcon, CalendarDaysIcon } from '@heroicons/vue/20/solid'
+import { ArrowDownTrayIcon, ArrowPathIcon, CalendarDaysIcon, ChevronDownIcon } from '@heroicons/vue/20/solid'
 import { t } from '../../i18n'
 import type { Schedule } from '../../api/schedules'
 import { calendarApi } from '../../api/calendar'

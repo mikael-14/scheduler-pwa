@@ -140,7 +140,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useIntersectionObserver } from '@vueuse/core'
 import {
-  BellIcon, CalendarDaysIcon, CheckBadgeIcon, CheckCircleIcon, ClockIcon, EnvelopeIcon, EnvelopeOpenIcon, ExclamationCircleIcon, ExclamationTriangleIcon, MegaphoneIcon, PencilSquareIcon, UserCircleIcon, UserGroupIcon, UserMinusIcon, UserPlusIcon, XMarkIcon,
+  BellIcon, CalendarDaysIcon, ChatBubbleLeftEllipsisIcon, CheckBadgeIcon, CheckCircleIcon, ClockIcon, EnvelopeIcon, EnvelopeOpenIcon, ExclamationCircleIcon, ExclamationTriangleIcon, MegaphoneIcon, PencilSquareIcon, UserCircleIcon, UserGroupIcon, UserMinusIcon, UserPlusIcon, XMarkIcon,
 } from '@heroicons/vue/24/outline'
 import { CheckIcon, ChevronRightIcon } from '@heroicons/vue/20/solid'
 import { t, intlLocale } from '../i18n'
@@ -192,6 +192,7 @@ const ICONS: Record<string, unknown> = {
   participant_removed: UserMinusIcon,
   booked_for_you: CalendarDaysIcon,
   schedule_updated: PencilSquareIcon,
+  schedule_message: ChatBubbleLeftEllipsisIcon,
   coverage: ExclamationTriangleIcon,
   activity: UserGroupIcon,
   announcement: MegaphoneIcon,

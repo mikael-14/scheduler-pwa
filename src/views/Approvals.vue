@@ -308,7 +308,7 @@ const open = (id: number) => {
   if (canViewDetails) router.push({ name: 'ScheduleDetail', params: { id } })
 }
 
-/** Confirm the decision in the app's dialog, with an optional message for the internal note. */
+/** Confirm the decision in the app's dialog, with an optional message for the internal note (and the schedule's messages). */
 const openDialog = (item: PendingSchedule, action: 'approve' | 'reject') => {
   const approve = action === 'approve'
 
@@ -319,9 +319,10 @@ const openDialog = (item: PendingSchedule, action: 'approve' | 'reject') => {
     confirmLabel: t(approve ? 'approvals.approve' : 'approvals.reject'),
     cancelLabel: t('approvals.cancel'),
     field: { label: t('approvals.message'), help: t('approvals.messageHelp'), maxLength: 1000, rows: 3 },
-    onConfirm: async (text) => {
+    check: { label: t('approvals.postMessage'), help: t('approvals.postMessageHelp'), value: true },
+    onConfirm: async (text, post) => {
       try {
-        await (approve ? schedulesApi.approve(item.id, text) : schedulesApi.reject(item.id, text))
+        await (approve ? schedulesApi.approve(item.id, text, post) : schedulesApi.reject(item.id, text, post))
         toast.success(t(approve ? 'approvals.approved' : 'approvals.rejected'))
       } catch (e) {
         toast.error(apiErrorMessage(e, t('approvals.decisionFailed')))
@@ -335,17 +336,25 @@ const openDialog = (item: PendingSchedule, action: 'approve' | 'reject') => {
   })
 }
 
-/** The approver's own schedule: cancel it from here, as from its page (no message is kept). */
-const confirmCancel = (item: PendingSchedule) => dialog.confirm({
+/**
+ * The approver's own schedule: cancel it from here, as from its page. They may say why: posted in
+ * its messages and quoted in the notice the people on it get.
+ */
+const confirmCancel = (item: PendingSchedule) => dialog.prompt({
   title: t('schedule.cancelTitle'),
   message: `${item.schedule_type?.name ?? ''} · ${period(item)}`,
   tone: 'danger',
   confirmLabel: t('schedule.cancelSchedule'),
   cancelLabel: t('schedule.keep'),
-  onConfirm: async () => {
+  field: { label: t('schedule.cancelMessage'), help: t('schedule.cancelMessageHelp'), maxLength: 2000, rows: 3 },
+  onConfirm: async (text) => {
     try {
-      await schedulesApi.cancelSchedule(item.id)
-      toast.success(t('schedule.cancelled'))
+      // with people on it, theirs goes on with the first participant as its owner
+      const result = await schedulesApi.cancelSchedule(item.id, 'admin', true, text?.trim() || undefined)
+      // their own schedule: the system hands it over, no need to name who
+      toast.success(item.user && result.user_id !== item.user.id
+        ? t('schedule.cancelledMine')
+        : t('schedule.cancelled'))
     } catch (e) {
       toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
       if (isNetworkError(e)) throw e // keep the dialog open to retry

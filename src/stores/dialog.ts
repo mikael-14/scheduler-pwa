@@ -14,6 +14,13 @@ export interface DialogField {
   value?: string
 }
 
+/** A checkbox in the dialog; `value` is its starting state (default false). */
+export interface DialogCheck {
+  label: string
+  help?: string
+  value?: boolean
+}
+
 export interface DialogOptions {
   title: string
   message?: string
@@ -22,17 +29,25 @@ export interface DialogOptions {
   confirmLabel?: string
   cancelLabel?: string
   field?: DialogField
+  /** A checkbox under the field (e.g. "Also post in the schedule's messages"); its state goes to onConfirm. */
+  check?: DialogCheck
   /**
    * Work to do when the user confirms (e.g. the API call). The dialog stays open and busy
    * meanwhile; if it throws, the dialog stays open so the user can retry or cancel without
-   * losing what they typed. Show the error yourself (e.g. a toast).
+   * losing what they typed. Show the error yourself (e.g. a toast). `checked`: the checkbox (`check`).
    */
-  onConfirm?: (value: string) => unknown | Promise<unknown>
+  onConfirm?: (value: string, checked: boolean) => unknown | Promise<unknown>
+  /**
+   * A second way to go ahead, shown between Cancel and the main button (e.g. "Cancel for
+   * everyone" next to "Cancel for {name}"). Its work runs like onConfirm; confirm() resolves true.
+   */
+  alternative?: { label: string; onConfirm?: (value: string, checked: boolean) => unknown | Promise<unknown> }
 }
 
 interface OpenDialog extends DialogOptions {
   kind: 'alert' | 'confirm' | 'prompt'
   value: string
+  checked: boolean
   busy: boolean
   resolve: (value: string | null) => void
 }
@@ -54,7 +69,7 @@ export const useDialogStore = defineStore('dialog', () => {
     current.value?.resolve(null)
 
     return new Promise((resolve) => {
-      current.value = { ...options, kind, value: options.field?.value ?? '', busy: false, resolve }
+      current.value = { ...options, kind, value: options.field?.value ?? '', checked: options.check?.value ?? false, busy: false, resolve }
     })
   }
 
@@ -64,14 +79,16 @@ export const useDialogStore = defineStore('dialog', () => {
     dialog?.resolve(result)
   }
 
-  async function submit() {
+  /** The main button, or with `alternative` the dialog's second way to go ahead. */
+  async function submit(alternative = false) {
     const dialog = current.value
     if (!dialog || dialog.busy) return
 
-    if (dialog.onConfirm) {
+    const work = alternative ? dialog.alternative?.onConfirm : dialog.onConfirm
+    if (work) {
       dialog.busy = true
       try {
-        await dialog.onConfirm(dialog.value.trim())
+        await work(dialog.value.trim(), dialog.checked)
       } catch {
         dialog.busy = false
         return
@@ -84,7 +101,7 @@ export const useDialogStore = defineStore('dialog', () => {
   function cancel() {
     if (!current.value || current.value.busy) return
     // an alert has nothing to refuse: closing it is reading it
-    if (current.value.kind === 'alert') return submit()
+    if (current.value.kind === 'alert') return submit(false)
     close(null)
   }
 
