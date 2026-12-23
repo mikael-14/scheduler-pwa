@@ -85,6 +85,8 @@ export interface ScheduleMessage {
    *  pending), left or reopened; null (or missing, older API) for a plain message */
   kind?: string | null;
   deleted: boolean;
+  /** A decision posted without a message (`body` null, `kind` set): shown as a one-line event. */
+  event?: boolean;
   edited: boolean;
   created_at: string;
   edited_at: string | null;

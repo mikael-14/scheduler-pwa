@@ -27,9 +27,20 @@
               {{ row.day }}
             </span>
           </li>
+          <!-- a decision without a message: one centred line, "Mickael · Aprovou · 16:36" -->
+          <li v-if="isEvent(row.message)" class="flex justify-center py-1.5">
+            <span :class="['inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px]', kindStyle(row.message.kind!).badge]">
+              <component :is="kindStyle(row.message.kind!).icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span class="truncate">
+                <span class="font-semibold">{{ row.message.user?.name ?? t('messages.unknownAuthor') }}</span>
+                · {{ t(`messages.kind.${row.message.kind}`) }} ·
+                <time :datetime="row.message.created_at" :title="fullDate(row.message.created_at)">{{ time(row.message.created_at) }}</time>
+              </span>
+            </span>
+          </li>
           <!-- the same person again within a few minutes: under the previous one, without their
                avatar and name again -->
-          <li :class="['flex gap-2', isMine(row.message) ? 'flex-row-reverse' : '', row.first ? 'pt-2.5' : 'pt-0.5']">
+          <li v-else :class="['flex gap-2', isMine(row.message) ? 'flex-row-reverse' : '', row.first ? 'pt-2.5' : 'pt-0.5']">
             <template v-if="!isMine(row.message)">
               <UserAvatar v-if="row.first" :name="row.message.user?.name ?? '?'" :src="row.message.user?.avatar_url" size="h-7 w-7" class="mt-0.5" />
               <span v-else class="w-7 shrink-0" aria-hidden="true"></span>
@@ -176,7 +187,7 @@ const rows = computed(() => messages.value.map((message, index) => {
     const previous = messages.value[index - 1]
     const day = serverDay(message.created_at)
     const newDay = !previous || serverDay(previous.created_at) !== day
-    const sameAuthor = !!previous && !!message.user && previous.user?.id === message.user.id
+    const sameAuthor = !!previous && !isEvent(previous) && !!message.user && previous.user?.id === message.user.id
     const close = !!previous
       && new Date(message.created_at).getTime() - new Date(previous.created_at).getTime() < GROUP_MINUTES * 60_000
 
@@ -206,7 +217,10 @@ const visibleRows = computed(() => rows.value.slice(hiddenCount.value).map((row,
 // the server refuses, and the thread reloads)
 const now = ref(Date.now())
 
-const visibleCount = computed(() => messages.value.filter(m => !m.deleted).length)
+/** A decision posted without a message: an event line, not a message. */
+const isEvent = (message: ScheduleMessage) => !message.deleted && (message.event ?? (message.body === null && !!message.kind))
+// what people wrote: events are not counted
+const visibleCount = computed(() => messages.value.filter(m => !m.deleted && !isEvent(m)).length)
 const isMine = (message: ScheduleMessage) => !!message.user && message.user.id === authStore.user?.id
 const before = (until: string | null | undefined) => !!until && now.value < new Date(until).getTime()
 
