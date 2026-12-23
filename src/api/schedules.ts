@@ -217,6 +217,8 @@ export interface PendingSchedule {
   participants: string[];
   /** the same people with their photos (missing from an older API) */
   participant_people?: SchedulePerson[];
+  /** How many messages it has (deleted ones not counted). */
+  messages_count?: number;
   /** primary type: why it cannot be approved yet (null = it can) */
   approval_problem?: string | null;
   /** the approver's own schedule, not started yet: they may cancel it from the list */
