@@ -117,7 +117,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
-import { ArrowUturnLeftIcon, ChatBubbleLeftEllipsisIcon, ChevronUpIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon } from '@heroicons/vue/20/solid'
+import { ArrowUturnLeftIcon, ChatBubbleLeftEllipsisIcon, ChevronUpIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon } from '@heroicons/vue/20/solid'
 import { STATUS_STYLE } from '../utils/statusStyle'
 import { t } from '../i18n'
 import { schedulesApi, type ScheduleMessage } from '../api/schedules'
@@ -241,6 +241,7 @@ const toggle = (message: ScheduleMessage) => {
 
 /** The decision a message came with: a status in its colour and icon, or leaving / reopening. */
 const KIND_STYLE: Record<string, { icon: Component; badge: string }> = {
+  joined: { icon: UserPlusIcon, badge: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100' },
   left: { icon: UserMinusIcon, badge: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100' },
   reopened: { icon: ArrowUturnLeftIcon, badge: 'bg-primary-100 text-primary-800 dark:bg-primary-500/15 dark:text-primary-300' },
 }
