@@ -81,6 +81,9 @@ export interface ScheduleMessage {
   user: { id: number; name: string; avatar_url?: string | null; inactive?: boolean } | null;
   /** null when deleted */
   body: string | null;
+  /** the decision it was posted with: a status (approved, rejected, cancelled, not_shown,
+   *  pending), left or reopened; null (or missing, older API) for a plain message */
+  kind?: string | null;
   deleted: boolean;
   edited: boolean;
   created_at: string;

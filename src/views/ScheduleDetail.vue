@@ -13,7 +13,7 @@
     <article v-else-if="schedule"
       class="page-card overflow-hidden border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div class="h-2" :style="{ backgroundColor: schedule.schedule_type?.color || '#94a3b8' }"></div>
-      <div class="space-y-5 px-4 py-6 sm:p-6">
+      <div class="space-y-4 px-4 py-4 sm:space-y-5 sm:p-6">
         <p v-if="schedule.offline" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
           {{ t('offline.scheduleSaved') }}
         </p>
@@ -66,7 +66,7 @@
           </div>
         </div>
 
-        <dl class="grid gap-4 sm:grid-cols-2">
+        <dl class="grid gap-3 sm:grid-cols-2 sm:gap-4">
           <div class="sm:col-span-2">
             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('schedule.owner') }}</dt>
             <dd class="mt-1 flex items-center gap-2 text-sm text-slate-900 dark:text-white">
@@ -85,7 +85,8 @@
                 <button v-if="schedule.can.cancel" type="button" @click="cancel"
                   :class="[SMALL_BUTTON, 'font-medium', ACTION_BUTTON.cancel]">
                   <MinusCircleIcon class="h-4 w-4" aria-hidden="true" />
-                  {{ t('schedule.cancelSchedule') }}
+                  <span class="sm:hidden">{{ t('schedule.cancelShort') }}</span>
+                  <span class="hidden sm:inline">{{ t('schedule.cancelSchedule') }}</span>
                 </button>
                 <!-- my cancelled schedule, before it starts: back on, pending again -->
                 <button v-if="schedule.can.reopen" type="button" @click="reopen"
@@ -96,7 +97,8 @@
               </span>
             </dd>
           </div>
-          <div>
+          <!-- nobody going and nothing to do about it: no row saying so -->
+          <div v-if="schedule.schedule_users.length || (online && (schedule.can.join || schedule.can.leave))">
             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('schedule.participants') }}</dt>
             <dd class="mt-1 flex flex-wrap gap-1.5">
               <span v-for="participant in schedule.schedule_users" :key="participant.user_id"
@@ -155,27 +157,34 @@
           </div>
           <div v-if="schedule.description" class="sm:col-span-2">
             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('schedule.description') }}</dt>
-            <dd class="mt-1 whitespace-pre-line text-sm text-slate-900 dark:text-white">{{ schedule.description }}</dd>
+            <!-- a long one: three lines, the rest on request -->
+            <dd :class="['mt-1 whitespace-pre-line text-sm text-slate-900 dark:text-white', isLong(schedule.description) && !expanded.description ? 'line-clamp-3' : '']">{{ schedule.description }}</dd>
+            <dd v-if="isLong(schedule.description)">
+              <button type="button" @click="expanded.description = !expanded.description" :aria-expanded="expanded.description"
+                class="text-xs font-medium text-primary-700 hover:underline dark:text-primary-400">
+                {{ expanded.description ? t('schedule.showLess') : t('schedule.showMore') }}
+              </button>
+            </dd>
             <dd v-if="descriptionByline" class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ descriptionByline }}</dd>
           </div>
           <div v-if="schedule.internal_note" class="sm:col-span-2">
             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ t('schedule.internalNote') }}</dt>
-            <dd class="mt-1 whitespace-pre-line rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
-              {{ schedule.internal_note }}
+            <dd class="mt-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+              <p :class="['whitespace-pre-line', isLong(schedule.internal_note) && !expanded.note ? 'line-clamp-3' : '']">{{ schedule.internal_note }}</p>
+              <button v-if="isLong(schedule.internal_note)" type="button" @click="expanded.note = !expanded.note" :aria-expanded="expanded.note"
+                class="mt-1 text-xs font-medium text-primary-700 hover:underline dark:text-primary-400">
+                {{ expanded.note ? t('schedule.showLess') : t('schedule.showMore') }}
+              </button>
             </dd>
           </div>
         </dl>
 
-        <!-- a copy in the phone's calendar: only for what is still planned -->
-        <AddToCalendar v-if="!schedule.offline && (schedule.status === 'pending' || schedule.status === 'approved')"
-          :schedule="schedule" :online="online"
-          class="border-t border-slate-100 pt-4 dark:border-slate-800" />
 
         <!-- approvers: why it cannot be approved yet, right above the buttons it explains; reject /
              approve in two halves, the admin panel's status colours and icons (utils/statusStyle).
              The other actions sit where they belong: Edit by the date, Join in the participants,
              Cancel / did not show by the owner. Every action needs the server. -->
-        <div v-if="schedule.can.approve" class="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+        <div v-if="schedule.can.approve" class="space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:pt-4">
           <ApprovalProblem :problem="schedule.approval_problem" />
           <div v-if="online" class="grid grid-cols-2 gap-2">
             <button type="button" @click="decide('reject')"
@@ -194,7 +203,13 @@
 
         <!-- the message thread: updates, information... (not on the copy saved on the device) -->
         <ScheduleMessages v-if="!schedule.offline" :key="messagesVersion" :schedule-id="schedule.id" :online="online"
-          class="border-t border-slate-100 pt-4 dark:border-slate-800" />
+          class="border-t border-slate-100 pt-3 dark:border-slate-800 sm:pt-4" />
+
+        <!-- a copy in the phone's calendar: only for what is still planned; after the messages,
+             as it is used once -->
+        <AddToCalendar v-if="!schedule.offline && (schedule.status === 'pending' || schedule.status === 'approved')"
+          :schedule="schedule" :online="online"
+          class="border-t border-slate-100 pt-3 dark:border-slate-800 sm:pt-4" />
       </div>
     </article>
 
@@ -204,7 +219,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowUturnLeftIcon, CheckCircleIcon, ChevronDownIcon, ChevronLeftIcon, ClockIcon, ExclamationTriangleIcon, EyeSlashIcon, MinusCircleIcon, PencilSquareIcon, UserMinusIcon, UserPlusIcon, XCircleIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 import { slotPeople } from '../utils/slots'
@@ -255,6 +270,10 @@ const descriptionByline = computed(() => {
     ? t('schedule.descriptionByAt', { name: by.name, date: formatServerDateTime(at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
     : t('schedule.descriptionBy', { name: by.name })
 })
+// a long description / internal note shows three lines until opened (more than three lines, or
+// longer than three lines of a phone would hold)
+const isLong = (text: string | null | undefined) => !!text && (text.split('\n').length > 3 || text.length > 160)
+const expanded = reactive({ description: false, note: false })
 // remounts the message thread after an action that posted to it (a cancel or a decision with a message)
 const messagesVersion = ref(0)
 const edit = () => router.push({ name: 'ScheduleEdit', params: { id: schedule.value!.id } })
@@ -499,5 +518,11 @@ const leave = () => dialog.prompt({
 })
 
 onMounted(load)
-watch(() => route.params.id, (id) => id && load())
+watch(() => route.params.id, (id) => {
+  if (!id) return
+  // another schedule: its long texts start closed
+  expanded.description = false
+  expanded.note = false
+  load()
+})
 </script>

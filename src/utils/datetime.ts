@@ -27,6 +27,11 @@ function serverParts(value: string | Date) {
   return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
 }
 
+/** The server-time day of a moment, "YYYY-MM-DD": to tell whether two moments fall on the same day. */
+export function serverDay(value: string | Date): string {
+  return serverParts(value).date
+}
+
 /** API value → `<input type="datetime-local">` value. */
 export function toInputDateTime(value: string | null | undefined): string {
   if (!value) return ''
