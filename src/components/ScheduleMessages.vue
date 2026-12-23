@@ -337,6 +337,24 @@ const remove = (message: ScheduleMessage) => dialog.confirm({
   },
 })
 
+/**
+ * After an action on the schedule (a decision, joining, leaving...): fetch the thread again
+ * without the loading state, so what shows stays and what it added appears at the bottom.
+ */
+const refresh = async () => {
+  if (loading.value || loadError.value) return load()
+  try {
+    const fresh = await schedulesApi.fetchMessages(props.scheduleId)
+    // the new ones show as well, on top of the ones already showing
+    shown.value += Math.max(0, fresh.length - messages.value.length)
+    messages.value = fresh
+    now.value = Date.now()
+  } catch {
+    // the thread as it was; the next visit loads it again
+  }
+}
+defineExpose({ refresh })
+
 onMounted(load)
 watch(() => props.scheduleId, () => {
   draft.value = ''

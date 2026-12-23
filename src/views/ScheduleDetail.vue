@@ -202,7 +202,7 @@
         </div>
 
         <!-- the message thread: updates, information... (not on the copy saved on the device) -->
-        <ScheduleMessages v-if="!schedule.offline" :key="messagesVersion" :schedule-id="schedule.id" :online="online"
+        <ScheduleMessages v-if="!schedule.offline" ref="thread" :schedule-id="schedule.id" :online="online"
           class="border-t border-slate-100 pt-3 dark:border-slate-800 sm:pt-4" />
 
         <!-- a copy in the phone's calendar: only for what is still planned; after the messages,
@@ -274,8 +274,10 @@ const descriptionByline = computed(() => {
 // longer than three lines of a phone would hold)
 const isLong = (text: string | null | undefined) => !!text && (text.split('\n').length > 3 || text.length > 160)
 const expanded = reactive({ description: false, note: false })
-// remounts the message thread after an action that posted to it (a cancel or a decision with a message)
-const messagesVersion = ref(0)
+// the message thread: fetched again (quietly) after an action that leaves a line in it, a
+// decision with "publish" ticked (with or without a message), joining, leaving, reopening
+const thread = ref<InstanceType<typeof ScheduleMessages> | null>(null)
+const refreshThread = () => thread.value?.refresh()
 const edit = () => router.push({ name: 'ScheduleEdit', params: { id: schedule.value!.id } })
 // my chip is in the participants list (it carries the leave ✕)
 const amListed = computed(() => !!schedule.value?.schedule_users.some(p => p.user_id === authStore.user?.id))
@@ -288,12 +290,15 @@ const authStore = useAuthStore()
 const iCancelled = computed(() => !!schedule.value?.cancelled_users?.some(p => p.user_id === authStore.user?.id))
 
 const load = async () => {
-  loading.value = true
+  // reloading the schedule already showing (after an action): it stays on screen meanwhile
+  const first = !schedule.value || String(schedule.value.id) !== String(route.params.id)
+  if (first) loading.value = true
   error.value = null
   try {
     schedule.value = await schedulesApi.fetchSchedule(route.params.id as string)
   } catch (e) {
-    error.value = apiErrorMessage(e, t('schedule.loadFailed'))
+    if (first) error.value = apiErrorMessage(e, t('schedule.loadFailed'))
+    else toast.error(apiErrorMessage(e, t('schedule.loadFailed')))
   } finally {
     loading.value = false
   }
@@ -317,7 +322,7 @@ const cancel = () => {
       toast.success(schedule.value.user_id === current.user_id
         ? t('schedule.cancelled')
         : mine ? t('schedule.cancelledMine') : t('schedule.cancelledOwner', { owner }))
-      if (text) messagesVersion.value++ // posted in its messages
+      refreshThread() // its message, or the decision as a line
     } catch (e) {
       toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
       if (isNetworkError(e)) throw e // keep the dialog open to retry
@@ -364,7 +369,7 @@ const notShown = () => {
       try {
         schedule.value = await schedulesApi.markNotShown(current.id, text, post)
         toast.success(t('schedule.markedNotShown'))
-        if (text && post) messagesVersion.value++
+        if (post) refreshThread()
       } catch (e) {
         toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
         if (isNetworkError(e)) throw e
@@ -410,12 +415,12 @@ const decide = (action: 'approve' | 'reject') => {
       try {
         await (approve ? schedulesApi.approve(current.id, text, post) : schedulesApi.reject(current.id, text, post))
         toast.success(t(approve ? 'approvals.approved' : 'approvals.rejected'))
-        if (text && post) messagesVersion.value++
       } catch (e) {
         toast.error(apiErrorMessage(e, t('approvals.decisionFailed')))
         if (isNetworkError(e)) throw e
       }
       await load()
+      if (post) refreshThread()
     },
   })
 }
@@ -447,7 +452,7 @@ const chooseStatus = (status: string) => {
       try {
         schedule.value = await schedulesApi.changeStatus(current.id, status as Schedule['status'], text?.trim() || undefined, post)
         toast.success(t('statusSheet.changed', { status: label }))
-        if (text?.trim() && post) messagesVersion.value++
+        if (post) refreshThread()
       } catch (e) {
         toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
         if (isNetworkError(e)) throw e
@@ -466,6 +471,7 @@ const join = () => dialog.confirm({
     try {
       schedule.value = await schedulesApi.join(schedule.value!.id)
       toast.success(t('schedule.joined'))
+      refreshThread() // "joined"
     } catch (e) {
       toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
       if (isNetworkError(e)) throw e
@@ -487,7 +493,7 @@ const reopen = () => dialog.prompt({
     try {
       schedule.value = await schedulesApi.reopen(schedule.value!.id, text)
       toast.success(t('schedule.reopened'))
-      if (text?.trim()) messagesVersion.value++
+      refreshThread()
     } catch (e) {
       toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
       if (isNetworkError(e)) throw e
@@ -508,7 +514,7 @@ const leave = () => dialog.prompt({
     try {
       schedule.value = await schedulesApi.leave(schedule.value!.id, text)
       toast.success(t('schedule.left'))
-      if (text?.trim()) messagesVersion.value++
+      refreshThread()
     } catch (e) {
       toast.error(apiErrorMessage(e, t('schedule.saveFailed')))
       if (isNetworkError(e)) throw e
