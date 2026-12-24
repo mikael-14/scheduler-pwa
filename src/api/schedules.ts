@@ -65,6 +65,8 @@ export interface Schedule {
   hand_over_to?: { user_id: number; name: string } | null;
   /** booked on a slot (shift): its comment and how many people it has / takes (null = no limit) */
   slot?: { id: number; comment: string | null; capacity: number | null; people: number } | null;
+  /** the calendar list only: how many messages it has (deleted ones and decision events not counted) */
+  messages_count?: number;
   /** set when it comes from the copy saved on the device (no connection) */
   offline?: boolean;
 }

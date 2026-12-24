@@ -12,6 +12,8 @@ export interface DayEvent {
   label?: string
   /** who goes: the person it is booked by, then the ones going with them */
   names?: string[]
+  /** how many messages it has (0 or missing: no badge) */
+  messages?: number
 }
 
 /** A schedule on one day: its start time there ("…" when it started on an earlier day). */

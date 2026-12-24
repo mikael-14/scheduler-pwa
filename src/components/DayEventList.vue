@@ -10,7 +10,14 @@
             <!-- the type's colour, as in the form (the background is the status) -->
             <span v-if="event.typeColor" class="h-2.5 w-2.5 shrink-0 rounded-full ring-[1.5px] ring-white/90"
               :style="{ backgroundColor: event.typeColor }"></span>
-            <span class="truncate font-bold">{{ event.label ?? event.title }}</span>
+            <span class="min-w-0 flex-1 truncate font-bold">{{ event.label ?? event.title }}</span>
+            <!-- there is talk on it: how many messages (as on the approvals card) -->
+            <span v-if="event.messages" :title="t('approvals.messagesCount', { count: event.messages })"
+              :aria-label="t('approvals.messagesCount', { count: event.messages })"
+              class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/10 px-1.5 py-px text-[11px] font-semibold tabular-nums dark:bg-white/15">
+              <ChatBubbleLeftEllipsisIcon class="h-3.5 w-3.5" aria-hidden="true" />
+              {{ event.messages }}
+            </span>
           </span>
           <!-- who goes, one per line -->
           <span v-for="(name, index) in event.names ?? []" :key="index" class="block truncate text-xs font-medium opacity-90">{{ name }}</span>
@@ -21,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { ChatBubbleLeftEllipsisIcon } from '@heroicons/vue/20/solid'
 import { getEventStatusClass } from './common/eventstatus'
 import { t } from '../i18n'
 import type { DayEntry } from '../utils/calendarDays'

@@ -247,6 +247,8 @@ function toCalendarEvent(schedule: Schedule) {
         personName(schedule.user?.name, schedule.user?.inactive, t('common.inactive')),
         ...(schedule.schedule_users ?? []).map((person) => personName(person.name, person.inactive, t('common.inactive'))),
       ].filter(Boolean),
+      // there is talk on it (day, list and the compact views show how many messages)
+      messages: schedule.messages_count ?? 0,
     },
   }
 }
@@ -275,6 +277,8 @@ const eventContent = (arg: any) => {
   const dot = element('span', 'schedule-type-dot')
   if (props.typeColor) dot.style.backgroundColor = props.typeColor
   row.append(dot, element('span', 'month-event-title', props.label + (short && names.length ? ` (${names.length})` : '')))
+  // how many messages, at the end of the type's line (not in month / timesheet: no room there)
+  if (!short && props.messages) row.append(messagesBadge(props.messages))
   if (short) {
     row.title = arg.event.title
     return { domNodes: [row] }
@@ -283,6 +287,19 @@ const eventContent = (arg: any) => {
   const people = element('span', 'event-people')
   names.forEach((name) => people.append(element('span', 'event-person', name)))
   return { domNodes: [row, people] }
+}
+
+/** The approvals card's chat badge, as DOM for FullCalendar: a bubble and the count. */
+function messagesBadge(count: number): HTMLElement {
+  const label = t('approvals.messagesCount', { count })
+  const badge = document.createElement('span')
+  badge.className = 'event-messages'
+  badge.title = label
+  badge.setAttribute('aria-label', label)
+  // heroicons 20/solid chat-bubble-left-ellipsis
+  badge.innerHTML = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 2c-2.236 0-4.43.18-6.57.524C1.993 2.755 1 4.014 1 5.426v5.148c0 1.413.993 2.67 2.43 2.902.848.137 1.705.248 2.57.331v3.443a.75.75 0 0 0 1.28.53l3.58-3.579a.78.78 0 0 1 .527-.224 41.202 41.202 0 0 0 5.183-.5c1.437-.232 2.43-1.49 2.43-2.903V5.426c0-1.413-.993-2.67-2.43-2.902A41.289 41.289 0 0 0 10 2Zm0 7a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM8 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Zm5 1a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>'
+  badge.append(String(count))
+  return badge
 }
 
 // FullCalendar says when it is fetching the visible range (mount, view change, prev/next)
@@ -325,6 +342,7 @@ const handleEventsSet = (events: any[]) => {
     typeColor: event.extendedProps?.typeColor,
     label: event.extendedProps?.label,
     names: event.extendedProps?.names,
+    messages: event.extendedProps?.messages,
   }))
 }
 
@@ -620,6 +638,13 @@ const handleEventDidMount = (info: any) => {
 }
 .month-event-title {
   @apply line-clamp-2 min-w-0 max-w-full break-words;
+}
+/* day and list views: how many messages, at the right of the type's line */
+.event-messages {
+  @apply ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/10 px-1.5 py-px text-[10px] font-semibold tabular-nums leading-tight dark:bg-white/15 sm:text-xs;
+}
+.event-messages svg {
+  @apply h-3 w-3 sm:h-3.5 sm:w-3.5;
 }
 /* day and list views: who goes, one per line under the type */
 .event-people {
