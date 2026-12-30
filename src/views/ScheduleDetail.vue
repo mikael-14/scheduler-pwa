@@ -202,7 +202,7 @@
         </div>
 
         <!-- the message thread: updates, information... (not on the copy saved on the device) -->
-        <ScheduleMessages v-if="!schedule.offline" ref="thread" :schedule-id="schedule.id" :online="online"
+        <ScheduleMessages v-if="!schedule.offline" ref="thread" :schedule-id="schedule.id" :board="schedule.day_board ?? null" :online="online"
           class="border-t border-slate-100 pt-3 dark:border-slate-800 sm:pt-4" />
 
         <!-- a copy in the phone's calendar: only for what is still planned; after the messages,

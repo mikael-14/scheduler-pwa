@@ -11,6 +11,14 @@
         {{ t('messages.earlier', { count: hiddenCount }) }}
       </button>
     </h2>
+    <!-- a type that shares a day board: who reads what is written here -->
+    <p v-if="boardData" class="-mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+      {{ t('board.sharedWith', { type: boardData.type.name, date: boardDayLabel }) }}
+      <RouterLink v-if="scheduleId" :to="boardPath" class="ml-1 font-medium text-primary-700 underline dark:text-primary-400">{{ t('board.open') }}</RouterLink>
+    </p>
+
+    <NoticesCard v-if="boardData" :notices="boardData.notices" :type-id="boardData.type.id" :type-name="boardData.type.name"
+      :date="boardData.date" :online="online" @changed="replaceNotice" @removed="removeNotice" @edit="editNotice" />
 
     <p v-if="loading" class="text-sm text-slate-500">{{ t('messages.loading') }}</p>
     <p v-else-if="loadError" class="text-sm text-danger-700 dark:text-danger-300">
@@ -20,7 +28,7 @@
     <!-- the thread: part of the page, scrolled with it (no scroll area of its own) -->
     <div v-else-if="messages.length" ref="scroller">
       <ol>
-        <template v-for="row in visibleRows" :key="row.message.id">
+        <template v-for="row in visibleRows" :key="keyOf(row.message)">
           <!-- a new day: its date once, instead of on every message -->
           <li v-if="row.day" role="separator" class="flex justify-center py-1">
             <span class="rounded-full bg-slate-100/90 px-2 py-px text-[10px] font-medium text-slate-600 shadow-sm backdrop-blur dark:bg-slate-800/90 dark:text-slate-300">
@@ -49,11 +57,12 @@
               <!-- a message its reader may still edit or delete: a dashed outline and a pencil by its
                    time; tapped, its actions show under it (tapped again, they go). Worked out when the
                    thread loads: the server refuses once the time is up, and the thread reloads. -->
-              <div v-bind="hasActions(row.message) ? { role: 'button', tabindex: 0, 'aria-expanded': selected === row.message.id } : {}"
+              <div v-bind="hasActions(row.message) ? { role: 'button', tabindex: 0, 'aria-expanded': selected === keyOf(row.message) } : {}"
                 @click="toggle(row.message)" @keydown.enter.prevent="toggle(row.message)" @keydown.space.prevent="toggle(row.message)"
                 :class="['rounded-2xl px-3 py-1.5 text-left text-sm transition', bubbleClass(row.message),
                   hasActions(row.message) ? 'cursor-pointer outline-dashed outline-1 outline-offset-2 outline-slate-300 dark:outline-slate-600' : '',
-                  selected === row.message.id ? 'ring-2 ring-primary-300 dark:ring-primary-500/60' : '']">
+                  selected === keyOf(row.message) ? 'ring-2 ring-primary-300 dark:ring-primary-500/60' : '',
+                  editing && keyOf(editing) === keyOf(row.message) ? 'ring-2 ring-amber-400' : '']">
                 <!-- someone else's, first of a group: "Name · 16:36" -->
                 <p v-if="!isMine(row.message) && row.first" class="mb-0.5 flex flex-wrap items-center gap-x-1.5 text-xs">
                   <span class="font-semibold text-slate-600 dark:text-slate-300">{{ row.message.user?.name ?? t('messages.unknownAuthor') }}</span>
@@ -73,7 +82,7 @@
                 <p v-if="row.message.deleted" class="flex items-center gap-1 italic">
                   <NoSymbolIcon class="h-3.5 w-3.5" aria-hidden="true" /> {{ t('messages.deleted') }}
                 </p>
-                <p v-else class="whitespace-pre-line break-words">{{ row.message.body }}</p>
+                <MessageText v-else :body="row.message.body" :on-color="isMine(row.message)" />
                 <!-- mine, or one further down a group: the time small in the corner -->
                 <p v-if="isMine(row.message) || !row.first" class="-mb-0.5 mt-0.5 flex items-center justify-end gap-1 text-[10px] leading-none opacity-70">
                   <span v-if="row.message.edited">{{ t('messages.edited') }} ·</span>
@@ -81,7 +90,7 @@
                   <PencilSquareIcon v-if="hasActions(row.message)" class="h-3 w-3" :title="t('messages.changeable')" :aria-label="t('messages.changeable')" />
                 </p>
               </div>
-              <div v-if="selected === row.message.id && hasActions(row.message)" class="mt-1 flex items-center gap-1.5">
+              <div v-if="selected === keyOf(row.message) && hasActions(row.message)" class="mt-1 flex items-center gap-1.5">
                 <button v-if="mayEdit(row.message)" type="button" @click="edit(row.message)"
                   class="inline-flex items-center gap-1 rounded-full border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
                   <PencilSquareIcon class="h-3.5 w-3.5" aria-hidden="true" />
@@ -99,28 +108,50 @@
       </ol>
     </div>
 
-    <form v-if="online" @submit.prevent="send" class="flex items-end gap-2">
-      <label class="sr-only" for="schedule-message">{{ t('messages.placeholder') }}</label>
-      <!-- one line, growing with what is typed (up to about five) -->
-      <textarea id="schedule-message" ref="input" v-model="draft" rows="1" :maxlength="MAX_LENGTH"
-        :placeholder="t('messages.placeholder')" :disabled="sending" @input="fitInput"
-        @keydown.enter.ctrl.prevent="send" @keydown.enter.meta.prevent="send"
-        class="min-w-0 flex-1 resize-none overflow-y-auto rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"></textarea>
-      <button type="submit" :disabled="!draft.trim() || sending" :aria-label="t('messages.send')" :title="t('messages.send')"
-        class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-sm hover:bg-primary-500 disabled:opacity-50">
-        <PaperAirplaneIcon class="h-5 w-5" />
+    <form v-if="online" @submit.prevent="send" class="space-y-1.5">
+      <!-- editing one of mine, in the box (as in a chat app) -->
+      <p v-if="editing" class="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+        <PencilSquareIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span class="flex-1">{{ t('messages.editing') }}</span>
+        <button type="button" @click="stopEditing" class="font-medium underline">{{ t('approvals.cancel') }}</button>
+      </p>
+      <div class="flex items-end gap-2">
+        <label class="sr-only" :for="inputId">{{ placeholder }}</label>
+        <!-- one line, growing with what is typed (up to about five); "@" mentions someone -->
+        <MentionTextarea ref="input" v-model="draft" class="min-w-0 flex-1" :input-id="inputId" :context="mentionContext"
+          :rows="1" :max-height="INPUT_MAX_HEIGHT" :maxlength="MAX_LENGTH" :placeholder="placeholder" :disabled="sending"
+          input-class="block w-full resize-none overflow-y-auto rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          @submit="send" />
+        <button type="submit" :disabled="!draft.trim() || sending" :aria-label="editing ? t('messages.save') : t('messages.send')"
+          :title="editing ? t('messages.save') : t('messages.send')"
+          class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-sm hover:bg-primary-500 disabled:opacity-50">
+          <CheckIcon v-if="editing" class="h-5 w-5" />
+          <PaperAirplaneIcon v-else class="h-5 w-5" />
+        </button>
+      </div>
+      <!-- a notice lasts and reaches whoever goes on that day, also people who join later -->
+      <button v-if="boardData" type="button" @click="newNotice"
+        class="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10">
+        <MegaphoneIcon class="h-4 w-4" aria-hidden="true" />
+        {{ t('notices.leaveButton') }}
       </button>
     </form>
     <p v-else class="text-xs text-slate-500">{{ t('messages.offline') }}</p>
+
+    <NoticeDialog v-if="boardData" :open="noticeDialog.open" :notice="noticeDialog.notice" :type-id="boardData.type.id"
+      :type-name="boardData.type.name" :default-date="noticeDefaultDate" :today="boardData.today"
+      :max-days="boardData.notice_max_days" @close="noticeDialog.open = false" @saved="noticeSaved" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
-import { ArrowUturnLeftIcon, ChatBubbleLeftEllipsisIcon, ChevronUpIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon } from '@heroicons/vue/20/solid'
+import { computed, nextTick, onMounted, reactive, ref, watch, type Component } from 'vue'
+import { RouterLink } from 'vue-router'
+import { ArrowUturnLeftIcon, ChatBubbleLeftEllipsisIcon, CheckIcon, ChevronUpIcon, MegaphoneIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon } from '@heroicons/vue/20/solid'
 import { STATUS_STYLE } from '../utils/statusStyle'
-import { t } from '../i18n'
+import { t, intlLocale } from '../i18n'
 import { schedulesApi, type ScheduleMessage } from '../api/schedules'
+import { boardApi, type BoardRef, type DayBoard, type DayNotice, type MentionContext } from '../api/board'
 import { apiErrorMessage, isNetworkError } from '../utils/apiError'
 import { formatServerDateTime, serverDay } from '../utils/datetime'
 import { useAuthStore } from '../stores/auth'
@@ -128,13 +159,22 @@ import { useDialogStore } from '../stores/dialog'
 import { useToastStore } from '../stores/toast'
 import UserAvatar from './common/UserAvatar.vue'
 import InactiveBadge from './common/InactiveBadge.vue'
+import MentionTextarea from './common/MentionTextarea.vue'
+import MessageText from './common/MessageText.vue'
+import NoticesCard from './NoticesCard.vue'
+import NoticeDialog from './NoticeDialog.vue'
 
 /**
  * A schedule's message thread: updates, information... Anyone who can see the schedule reads and
  * writes. Authors edit or delete their own for a short while (`editable_until`); staff delete
- * any. A deleted one keeps its place, shown as deleted.
+ * any. A deleted one keeps its place, shown as deleted. "@" mentions someone.
+ *
+ * A schedule whose type shares a day board (`board`, the shelter): one thread with the day's
+ * shared messages and this schedule's own events (joined, approved...), what is written goes to
+ * everyone on that day, and the day's notices show on top. Without `scheduleId`: the board alone
+ * (the day board page).
  */
-const props = defineProps<{ scheduleId: number; online: boolean }>()
+const props = defineProps<{ scheduleId?: number | null; board?: BoardRef | null; online: boolean }>()
 
 /** The API's default (config schedule_messages.max_length); the API has the last word. */
 const MAX_LENGTH = 2000
@@ -148,8 +188,28 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const draft = ref('')
 const sending = ref(false)
-const input = ref<HTMLTextAreaElement | null>(null)
+const input = ref<InstanceType<typeof MentionTextarea> | null>(null)
 const scroller = ref<HTMLElement | null>(null)
+const inputId = `message-box-${Math.random().toString(36).slice(2, 8)}`
+
+/** The day board (notices, its type and day), when there is one. */
+const boardData = ref<DayBoard | null>(null)
+
+/** Messages of both threads: told apart by scope, as their ids may meet. */
+const keyOf = (message: ScheduleMessage) => `${message.scope ?? 'schedule'}-${message.id}`
+const byTime = (a: ScheduleMessage, b: ScheduleMessage) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id
+const isDay = (message: ScheduleMessage) => message.scope === 'day'
+
+const dayFormat = () => new Intl.DateTimeFormat(intlLocale(), { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
+const boardDayLabel = computed(() => (boardData.value ? dayFormat().format(new Date(`${boardData.value.date}T00:00:00Z`)) : ''))
+const boardPath = computed(() => (props.board ? `/board/${props.board.type_id}/${props.board.date}` : ''))
+const placeholder = computed(() => (boardData.value
+  ? t('board.placeholder', { type: boardData.value.type.name, date: boardDayLabel.value })
+  : t('messages.placeholder')))
+const mentionContext = computed<MentionContext | null>(() => {
+  if (props.board) return { typeId: props.board.type_id, date: props.board.date }
+  return props.scheduleId ? { scheduleId: props.scheduleId } : null
+})
 
 /** After sending: the new message in view, scrolling the page only if it is out of sight. */
 const showLatest = async () => {
@@ -159,12 +219,6 @@ const showLatest = async () => {
 
 /** The box grows with the text, up to about five lines, then scrolls inside. */
 const INPUT_MAX_HEIGHT = 128
-const fitInput = () => {
-  const el = input.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${Math.min(el.scrollHeight, INPUT_MAX_HEIGHT)}px`
-}
 
 /** Messages of the same person this close together go under each other, as one group. */
 const GROUP_MINUTES = 10
@@ -230,13 +284,13 @@ const mayDelete = (message: ScheduleMessage) => message.can.delete
   && (message.can.delete_until ? before(message.can.delete_until) : true)
 
 // the message whose actions are showing (one at a time)
-const selected = ref<number | null>(null)
+const selected = ref<string | null>(null)
 const hasActions = (message: ScheduleMessage) => props.online && !message.deleted && (mayEdit(message) || mayDelete(message))
 const toggle = (message: ScheduleMessage) => {
   if (!hasActions(message)) return
   // selecting text in it is not a tap
   if (window.getSelection()?.toString()) return
-  selected.value = selected.value === message.id ? null : message.id
+  selected.value = selected.value === keyOf(message) ? null : keyOf(message)
 }
 
 /** The decision a message came with: a status in its colour and icon, or leaving / reopening. */
@@ -258,14 +312,28 @@ const time = (value: string) => formatServerDateTime(value, { hour: '2-digit', m
 const fullDate = (value: string) => formatServerDateTime(value, { dateStyle: 'full', timeStyle: 'short' })
 
 const replace = (updated: ScheduleMessage) => {
-  messages.value = messages.value.map(m => (m.id === updated.id ? updated : m))
+  messages.value = messages.value.map(m => (keyOf(m) === keyOf(updated) ? updated : m))
+}
+
+/** Both threads, merged by time; the board's notices. */
+const fetchAll = async (): Promise<ScheduleMessage[]> => {
+  const [own, board] = await Promise.all([
+    props.scheduleId ? schedulesApi.fetchMessages(props.scheduleId) : Promise.resolve([]),
+    // on a schedule, its own thread still shows if the board can't be read
+    props.board
+      ? boardApi.fetch(props.board.type_id, props.board.date).catch((e) => { if (!props.scheduleId) throw e; return null })
+      : Promise.resolve(null),
+  ])
+  boardData.value = board
+
+  return [...own.map(m => ({ ...m, scope: m.scope ?? 'schedule' as const })), ...(board?.messages ?? [])].sort(byTime)
 }
 
 const load = async () => {
   loading.value = true
   loadError.value = null
   try {
-    messages.value = await schedulesApi.fetchMessages(props.scheduleId)
+    messages.value = await fetchAll()
     shown.value = FIRST_SHOWN
     now.value = Date.now()
   } catch (e) {
@@ -275,48 +343,60 @@ const load = async () => {
   }
 }
 
+/** Editing one of mine in the box; null: writing a new one. */
+const editing = ref<ScheduleMessage | null>(null)
+
+const stopEditing = () => {
+  editing.value = null
+  draft.value = ''
+  input.value?.reset()
+}
+
 const send = async () => {
-  const body = draft.value.trim()
+  const body = (input.value?.text() ?? draft.value).trim()
   if (!body || sending.value) return
 
   sending.value = true
   try {
-    messages.value = [...messages.value, await schedulesApi.postMessage(props.scheduleId, body)]
-    shown.value++ // the new one is added, none of the shown ones goes
-    draft.value = ''
-    await nextTick()
-    fitInput()
-    showLatest()
+    if (editing.value) {
+      const message = editing.value
+      replace(isDay(message)
+        ? await boardApi.updateMessage(message.schedule_type_id!, message.date!, message.id, body)
+        : await schedulesApi.updateMessage(props.scheduleId!, message.id, body))
+      toast.success(t('messages.updated'))
+      stopEditing()
+    } else {
+      const posted = props.board
+        ? await boardApi.postMessage(props.board.type_id, props.board.date, body)
+        : await schedulesApi.postMessage(props.scheduleId!, body)
+      messages.value = [...messages.value, posted]
+      shown.value++ // the new one is added, none of the shown ones goes
+      draft.value = ''
+      input.value?.reset()
+      await nextTick()
+      showLatest()
+    }
   } catch (e) {
     // what was typed stays, to send again
-    toast.error(apiErrorMessage(e, t('messages.sendFailed')))
+    toast.error(apiErrorMessage(e, editing.value ? t('messages.saveFailed') : t('messages.sendFailed')))
+    if (editing.value && !isNetworkError(e)) {
+      stopEditing()
+      await load() // e.g. the window just closed
+    }
   } finally {
     sending.value = false
     input.value?.focus()
   }
 }
 
-const edit = (message: ScheduleMessage) => dialog.prompt({
-  title: t('messages.editTitle'),
-  confirmLabel: t('messages.save'),
-  cancelLabel: t('approvals.cancel'),
-  field: { label: t('messages.message'), value: message.body ?? '', maxLength: MAX_LENGTH, rows: 4 },
-  onConfirm: async (text) => {
-    if (!text.trim()) {
-      toast.error(t('messages.emptyBody'))
-      throw new Error('empty') // keep the dialog open
-    }
-    try {
-      replace(await schedulesApi.updateMessage(props.scheduleId, message.id, text))
-      selected.value = null
-      toast.success(t('messages.updated'))
-    } catch (e) {
-      toast.error(apiErrorMessage(e, t('messages.saveFailed')))
-      if (isNetworkError(e)) throw e
-      await load() // e.g. the window just closed
-    }
-  },
-})
+/** Mine, within the window: its text goes in the box, with its mentions as names. */
+const edit = (message: ScheduleMessage) => {
+  editing.value = message
+  selected.value = null
+  draft.value = input.value?.load(message.body) ?? message.body ?? ''
+  input.value?.fit()
+  input.value?.focus()
+}
 
 const remove = (message: ScheduleMessage) => dialog.confirm({
   title: t('messages.deleteTitle'),
@@ -326,7 +406,10 @@ const remove = (message: ScheduleMessage) => dialog.confirm({
   cancelLabel: t('approvals.cancel'),
   onConfirm: async () => {
     try {
-      replace(await schedulesApi.deleteMessage(props.scheduleId, message.id))
+      replace(isDay(message)
+        ? await boardApi.deleteMessage(message.schedule_type_id!, message.date!, message.id)
+        : await schedulesApi.deleteMessage(props.scheduleId!, message.id))
+      if (editing.value && keyOf(editing.value) === keyOf(message)) stopEditing()
       selected.value = null
       toast.success(t('messages.deletedToast'))
     } catch (e) {
@@ -344,7 +427,7 @@ const remove = (message: ScheduleMessage) => dialog.confirm({
 const refresh = async () => {
   if (loading.value || loadError.value) return load()
   try {
-    const fresh = await schedulesApi.fetchMessages(props.scheduleId)
+    const fresh = await fetchAll()
     // the new ones show as well, on top of the ones already showing
     shown.value += Math.max(0, fresh.length - messages.value.length)
     messages.value = fresh
@@ -355,9 +438,51 @@ const refresh = async () => {
 }
 defineExpose({ refresh })
 
+// ---------------------------------------------------------------- notices
+
+const noticeDialog = reactive<{ open: boolean; notice: DayNotice | null }>({ open: false, notice: null })
+
+const addDay = (day: string) => {
+  const next = new Date(`${day}T00:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  return next.toISOString().slice(0, 10)
+}
+/** Left from a schedule, a notice is most likely for the next shift: the next day. On the board page, that day. */
+const noticeDefaultDate = computed(() => {
+  const board = boardData.value
+  if (!board) return ''
+  return props.scheduleId ? addDay(board.date) : board.date
+})
+
+const newNotice = () => {
+  noticeDialog.notice = null
+  noticeDialog.open = true
+}
+const editNotice = (notice: DayNotice) => {
+  noticeDialog.notice = notice
+  noticeDialog.open = true
+}
+
+/** Its days include this board's: shown (or kept) here; otherwise it went to other days. */
+const covers = (notice: DayNotice) => !!boardData.value && notice.date <= boardData.value.date && notice.until_date >= boardData.value.date
+const replaceNotice = (notice: DayNotice) => {
+  const board = boardData.value
+  if (!board) return
+  const others = board.notices.filter(n => n.id !== notice.id)
+  board.notices = covers(notice) ? [...others, notice].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id) : others
+}
+const removeNotice = (id: number) => {
+  if (boardData.value) boardData.value.notices = boardData.value.notices.filter(n => n.id !== id)
+}
+const noticeSaved = (notice: DayNotice) => {
+  noticeDialog.open = false
+  replaceNotice(notice)
+  if (!covers(notice)) toast.info(t('notices.forOtherDay'))
+}
+
 onMounted(load)
-watch(() => props.scheduleId, () => {
-  draft.value = ''
+watch(() => [props.scheduleId, props.board?.type_id, props.board?.date], () => {
+  stopEditing()
   load()
 })
 </script>

@@ -14,6 +14,8 @@ export interface ScheduleType {
   range: boolean;
   /** may be booked for the whole day (no hours) */
   all_day: boolean;
+  /** its schedules on one day share a day board (messages and notices) */
+  shared_day_messages?: boolean;
   /** date window, ISO */
   start: string | null;
   end: string | null;
@@ -92,6 +94,7 @@ export interface ScheduleTypeInput {
   status: boolean;
   range: boolean;
   all_day: boolean;
+  shared_day_messages: boolean;
   start: string | null;
   end: string | null;
   min_time: string | null;

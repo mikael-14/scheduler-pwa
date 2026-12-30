@@ -11,6 +11,12 @@
           day.date === today ? 'bg-primary-600 text-white' : 'text-slate-900 dark:text-white']">{{ day.number }}</span>
         <span :class="['text-xs font-bold uppercase tracking-widest',
           day.date === today ? 'text-primary-600 dark:text-primary-400' : 'text-slate-500 dark:text-slate-400']">{{ day.weekday }}</span>
+        <!-- notices left for that day (day boards): tap the day, then its board link -->
+        <span v-if="notices?.[day.date]" :title="t('board.noticesCount', { count: notices[day.date] })"
+          :aria-label="t('board.noticesCount', { count: notices[day.date] })"
+          class="ml-auto inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-px text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+          <MegaphoneIcon class="h-3 w-3" aria-hidden="true" />{{ notices[day.date] }}
+        </span>
       </header>
 
       <DayEventList v-if="day.events.length" class="mt-2" :events="day.events" @open="emit('open', $event)" />
@@ -23,7 +29,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import DayEventList from './DayEventList.vue'
-import { intlLocale } from '../i18n'
+import { t, intlLocale } from '../i18n'
+import { MegaphoneIcon } from '@heroicons/vue/20/solid'
 import { addDays, dayToDate, eventsOnDay, type DayEvent } from '../utils/calendarDays'
 
 const props = defineProps<{
@@ -34,6 +41,8 @@ const props = defineProps<{
   selected: string | null
   /** Today in the calendar's timezone, "YYYY-MM-DD". */
   today: string
+  /** date → how many notices it has (day boards) */
+  notices?: Record<string, number>
 }>()
 
 const emit = defineEmits<{ select: [day: string]; open: [id: string] }>()

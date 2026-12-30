@@ -31,7 +31,11 @@ export interface Schedule {
   status: ScheduleStatus;
   user_id: number;
   schedule_type_id: number;
-  schedule_type: { id: number; name: string; color: string | null; all_day: boolean; range: boolean } | null;
+  schedule_type: { id: number; name: string; color: string | null; all_day: boolean; range: boolean;
+    /** its schedules on one day share a day board (see day_board) */
+    shared_day_messages?: boolean } | null;
+  /** its type shares a day board: where it is (the day's shared messages and notices) */
+  day_board?: { type_id: number; date: string } | null;
   user: { id: number; name: string; avatar_url?: string | null; inactive?: boolean } | null;
   schedule_users: ScheduleParticipant[];
   /** who cancelled their attendance (or was taken off): shown as cancelled, never counted */
@@ -67,6 +71,9 @@ export interface Schedule {
   slot?: { id: number; comment: string | null; capacity: number | null; people: number } | null;
   /** the calendar list only: how many messages it has (deleted ones and decision events not counted) */
   messages_count?: number;
+  /** the list only, on a shared day board: that day's board messages and the notices covering it */
+  day_messages_count?: number;
+  day_notices_count?: number;
   /** set when it comes from the copy saved on the device (no connection) */
   offline?: boolean;
 }
@@ -78,7 +85,13 @@ export interface Schedule {
  */
 export interface ScheduleMessage {
   id: number;
-  schedule_id: number;
+  /** "schedule": this schedule's own thread; "day": its day board's (shared with that day's schedules) */
+  scope?: 'schedule' | 'day';
+  /** a schedule's message */
+  schedule_id?: number;
+  /** a day board's message */
+  schedule_type_id?: number;
+  date?: string;
   /** null: the account was deleted */
   user: { id: number; name: string; avatar_url?: string | null; inactive?: boolean } | null;
   /** null when deleted */

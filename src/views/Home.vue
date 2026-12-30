@@ -27,6 +27,7 @@
               <span class="w-24 shrink-0 text-xs text-slate-500 dark:text-slate-400">{{ shortWhen(item) }}</span>
               <span class="h-6 w-1 shrink-0 rounded-full" :style="{ backgroundColor: item.schedule_type?.color || '#94a3b8' }"></span>
               <span class="min-w-0 flex-1 truncate text-sm font-medium text-slate-900 dark:text-white">{{ item.schedule_type?.name }}</span>
+              <TalkCounts :schedule="item" />
               <StatusBadge :status="cancelledByMe(item) ? 'cancelled' : item.status" compact />
             </router-link>
           </li>
@@ -48,7 +49,10 @@
               <p class="text-base text-slate-700 dark:text-slate-200">{{ whenLabel(next) }}</p>
               <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400">
                 <span v-if="companions(next)">{{ t('dashboard.with', { names: companions(next) }) }}</span>
-                <span class="font-medium text-primary-700 dark:text-primary-300">{{ countdown(next) }}</span>
+                <span class="ml-auto inline-flex items-center gap-3">
+                  <TalkCounts :schedule="next" />
+                  <span class="font-medium text-primary-700 dark:text-primary-300">{{ countdown(next) }}</span>
+                </span>
               </div>
             </div>
           </div>
@@ -150,6 +154,7 @@ import { apiErrorMessage } from '../utils/apiError'
 import { formatServerDateTime, toInputDate } from '../utils/datetime'
 import { currentWindow } from '../utils/offlineSync'
 import StatusBadge from '../components/common/StatusBadge.vue'
+import TalkCounts from '../components/common/TalkCounts.vue'
 import PrimaryWeekStrip from '../components/PrimaryWeekStrip.vue'
 
 /**

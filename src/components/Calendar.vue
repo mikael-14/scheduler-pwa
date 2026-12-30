@@ -73,6 +73,20 @@
       {{ store.offlineComplete ? t('offline.calendarSaved') : t('offline.calendarOutside') }}
     </p>
 
+    <!-- types whose schedules of a day share a board (the shelter): the chosen day's (today's at
+         first), with how many notices it has -->
+    <nav v-if="boardDays.types.length && !store.offline" :aria-label="t('board.title')" class="flex flex-wrap gap-2 px-1">
+      <RouterLink v-for="type in boardDays.types" :key="type.id" :to="`/board/${type.id}/${boardDay}`"
+        class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm hover:border-primary-300 hover:text-primary-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-primary-300">
+        <span class="h-2.5 w-2.5 rounded-full" :style="{ backgroundColor: type.color || '#94a3b8' }" aria-hidden="true"></span>
+        {{ t('board.link', { type: type.name, date: boardDayLabel }) }}
+        <span v-if="noticesOn(type.id, boardDay)" class="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 text-[11px] text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+          :title="t('board.noticesCount', { count: noticesOn(type.id, boardDay) })">
+          <MegaphoneIcon class="h-3 w-3" aria-hidden="true" />{{ noticesOn(type.id, boardDay) }}
+        </span>
+      </RouterLink>
+    </nav>
+
     <!-- only the calendar shows it is loading; the header and buttons stay usable -->
     <!-- little side padding on phones: every pixel of width counts -->
     <div class="page-card relative overflow-hidden border-slate-200 bg-white px-1 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4"
@@ -94,7 +108,7 @@
 
       <!-- the compact views (see compactViewsPlugin), drawn inside FullCalendar -->
       <Teleport :to="compactHosts.weekPlanner">
-        <WeekPlanner v-if="currentView === 'weekPlanner' && rangeStart" :start="rangeStart" :events="compactEvents"
+        <WeekPlanner v-if="currentView === 'weekPlanner' && rangeStart" :start="rangeStart" :events="compactEvents" :notices="noticeCounts"
           :selected="selectedDay" :today="today" @select="selected = $event" @open="openSchedule" />
       </Teleport>
       <Teleport :to="compactHosts.monthDots">
@@ -136,7 +150,7 @@ import ptLocale from '@fullcalendar/core/locales/pt'
 import luxonPlugin from '@fullcalendar/luxon3'
 import { useSchedulesStore } from '../stores/schedules'
 import { t, locale, intlLocale } from '../i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useToastStore } from '../stores/toast'
 import { useAuthStore } from '../stores/auth'
 import { useConnectionStore } from '../stores/connection'
@@ -146,6 +160,8 @@ import { loadCalendarOptions, savedCalendarHours, savedCalendarFilterOptions, NO
 import { saveCalendarFilters, savedCalendarFilters, withKnownChoices, type CalendarFilters as Filters } from '../utils/calendarFilters'
 import { CALENDAR_VIEWS, calendarViewSettings } from '../utils/calendarViews'
 import { personName, type Schedule } from '../api/schedules'
+import { boardApi, type BoardDays } from '../api/board'
+import { MegaphoneIcon } from '@heroicons/vue/20/solid'
 
 const toast = useToastStore()
 const router = useRouter()
@@ -248,7 +264,7 @@ function toCalendarEvent(schedule: Schedule) {
         ...(schedule.schedule_users ?? []).map((person) => personName(person.name, person.inactive, t('common.inactive'))),
       ].filter(Boolean),
       // there is talk on it (day, list and the compact views show how many messages)
-      messages: schedule.messages_count ?? 0,
+      messages: (schedule.messages_count ?? 0) + (schedule.day_messages_count ?? 0),
     },
   }
 }
@@ -310,7 +326,31 @@ const handleDatesSet = (info: any) => {
   rangeStart.value = info.startStr.slice(0, 10)
   currentDate.value = info.view.currentStart
   currentView.value = info.view.type
+  // the end is exclusive: its last day is the one before
+  const last = new Date(`${info.endStr.slice(0, 10)}T00:00:00Z`)
+  last.setUTCDate(last.getUTCDate() - 1)
+  loadBoardDays(rangeStart.value, last.toISOString().slice(0, 10))
 }
+
+// the day boards (types that share one) and the days of the range with notices
+const boardDays = ref<BoardDays>({ types: [], notices: [] })
+let boardDaysSeq = 0
+const loadBoardDays = async (from: string, to: string) => {
+  const mine = ++boardDaysSeq
+  try {
+    const days = await boardApi.days(from, to)
+    if (mine === boardDaysSeq) boardDays.value = days
+  } catch {
+    // no links this time; the calendar itself is what matters
+  }
+}
+const noticesOn = (typeId: number, day: string) =>
+  boardDays.value.notices.find(n => n.type_id === typeId && n.date === day)?.count ?? 0
+/** date → notices on it, all types together (the week planner's pins) */
+const noticeCounts = computed(() => boardDays.value.notices.reduce<Record<string, number>>((counts, n) => {
+  counts[n.date] = (counts[n.date] ?? 0) + n.count
+  return counts
+}, {}))
 
 // The compact views, made for phones: the week as tweek.so (WeekPlanner: the days one under the other, each with
 // its schedules) and the month as Google Calendar (MonthDots: a dot per schedule, the chosen
@@ -507,6 +547,12 @@ async function slideAway(direction: 'prev' | 'next') {
 /** The day ("YYYY-MM-DD") or slot ("YYYY-MM-DDTHH:mm") tapped last, in the calendar's timezone. */
 const selected = ref<string | null>(null)
 const selectedDay = computed(() => selected.value?.slice(0, 10) ?? null)
+/** the board the links open: the chosen day's, today's at first */
+const boardDay = computed(() => selectedDay.value ?? today)
+const boardDayLabel = computed(() => (boardDay.value === today
+  ? t('messages.today')
+  : new Intl.DateTimeFormat(intlLocale(), { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
+    .format(new Date(`${boardDay.value}T00:00:00Z`))))
 const selectedLabel = computed(() => {
   if (!selected.value) return ''
   // calendar days, not moments: formatted in UTC so nothing shifts

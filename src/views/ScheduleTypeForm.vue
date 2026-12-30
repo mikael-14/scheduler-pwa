@@ -266,6 +266,7 @@ const form = reactive({
   status: true,
   range: false,
   all_day: false,
+  shared_day_messages: false,
   start: '',
   end: '',
   min_time: '',
@@ -397,11 +398,12 @@ function slotTitle(slot: SlotRow): string {
   return parts.join(' · ')
 }
 
-type SwitchKey = 'status' | 'range' | 'all_day'
+type SwitchKey = 'status' | 'range' | 'all_day' | 'shared_day_messages'
 const switches = computed<{ key: SwitchKey; label: string; help: string }[]>(() => [
   { key: 'status', label: t('scheduleTypes.active'), help: t('scheduleTypes.activeHelp') },
   { key: 'range', label: t('scheduleTypes.needsEnd'), help: t('scheduleTypes.needsEndHelp') },
   { key: 'all_day', label: t('scheduleTypes.allDay'), help: t('scheduleTypes.allDayHelp') },
+  { key: 'shared_day_messages', label: t('scheduleTypes.sharedDay'), help: t('scheduleTypes.sharedDayHelp') },
 ])
 
 const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
@@ -419,6 +421,7 @@ async function load() {
       status: type.status,
       range: type.range,
       all_day: type.all_day,
+      shared_day_messages: !!type.shared_day_messages,
       start: toInputDateTime(type.start),
       end: toInputDateTime(type.end),
       min_time: type.min_time ?? '',
@@ -443,6 +446,7 @@ const payload = (): ScheduleTypeInput => ({
   status: form.status,
   range: form.range,
   all_day: form.all_day,
+  shared_day_messages: form.shared_day_messages,
   start: form.start ? toApiDateTime(form.start) : null,
   end: form.end ? toApiDateTime(form.end) : null,
   min_time: form.min_time || null,
