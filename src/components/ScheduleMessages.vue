@@ -55,10 +55,11 @@
           </li>
           <!-- a decision without a message: one centred line, "Mickael · Aprovou · 16:36" -->
           <li v-if="isEvent(row.message)" class="flex justify-center py-1.5">
-            <span :class="['inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px]', kindStyle(row.message.kind!).badge]">
+            <span :class="['inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px]',
+              isPrivate(row.message) ? 'border border-slate-300 bg-white text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200' : kindStyle(row.message.kind!).badge]">
               <component :is="kindStyle(row.message.kind!).icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span class="truncate">
-                <LockClosedIcon v-if="isPrivate(row.message)" class="-ml-0.5 mr-0.5 inline h-3 w-3" :aria-label="t('board.privateMark')" />
+                <span v-if="isPrivate(row.message)" class="sr-only">{{ t('board.privateMark') }}:</span>
                 <span class="font-semibold">{{ row.message.user?.name ?? t('messages.unknownAuthor') }}</span>
                 · {{ t(`messages.kind.${row.message.kind}`) }} ·
                 <time :datetime="row.message.created_at" :title="fullDate(row.message.created_at)">{{ time(row.message.created_at) }}</time>
@@ -73,13 +74,17 @@
               <span v-else class="w-7 shrink-0" aria-hidden="true"></span>
             </template>
             <div :class="['flex min-w-0 max-w-[85%] flex-col', isMine(row.message) ? 'items-end' : 'items-start']">
-              <!-- a message its reader may still edit or delete: a dashed outline and a pencil by its
-                   time; tapped, its actions show under it (tapped again, they go). Worked out when the
-                   thread loads: the server refuses once the time is up, and the thread reloads. -->
+              <!-- a message its reader may still edit, delete or pin: a pencil by its time; tapped, its
+                   actions show under it (tapped again, they go). Held down (or right-clicked): a menu
+                   with them and "Copy", for any message. Worked out when the thread loads: the server
+                   refuses once the time is up, and the thread reloads. Only this schedule's (on a day's
+                   chat): an outlined bubble instead of a filled one. -->
               <div v-bind="hasActions(row.message) ? { role: 'button', tabindex: 0, 'aria-expanded': selected === keyOf(row.message) } : {}"
-                @click="toggle(row.message)" @keydown.enter.prevent="toggle(row.message)" @keydown.space.prevent="toggle(row.message)"
-                :class="['rounded-2xl px-3 py-1.5 text-left text-sm transition', bubbleClass(row.message),
-                  hasActions(row.message) ? 'cursor-pointer outline-dashed outline-1 outline-offset-2 outline-slate-300 dark:outline-slate-600' : '',
+                @click="onTap(row.message)" @keydown.enter.prevent="toggle(row.message)" @keydown.space.prevent="toggle(row.message)"
+                @pointerdown="pressStart($event, row.message)" @pointermove="pressMove" @pointerup="pressEnd" @pointerleave="pressEnd" @pointercancel="pressEnd"
+                @contextmenu.prevent="openMenu(row.message)"
+                :class="['rounded-2xl px-3 py-1.5 text-left text-sm transition [-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none', bubbleClass(row.message),
+                  hasActions(row.message) ? 'cursor-pointer' : '',
                   selected === keyOf(row.message) ? 'ring-2 ring-primary-300 dark:ring-primary-500/60' : '',
                   editing && keyOf(editing) === keyOf(row.message) ? 'ring-2 ring-amber-400' : '']">
                 <!-- someone else's, first of a group: "Name · 16:36" -->
@@ -89,20 +94,12 @@
                   <span class="flex items-center gap-1 text-[11px] opacity-70">
                     <time :datetime="row.message.created_at" :title="fullDate(row.message.created_at)">{{ time(row.message.created_at) }}</time>
                     <span v-if="row.message.edited">· {{ t('messages.edited') }}</span>
+                    <MegaphoneIcon v-if="row.message.pinned_until && !row.message.deleted" class="h-3 w-3 text-amber-600 dark:text-amber-400" :title="t('board.pinnedMark')" :aria-label="t('board.pinnedMark')" />
                     <PencilSquareIcon v-if="hasActions(row.message)" class="h-3 w-3" :title="t('messages.changeable')" :aria-label="t('messages.changeable')" />
                   </span>
                 </p>
-                <!-- on a day board: what only this schedule's people read, and pins -->
-                <span v-if="isPrivate(row.message) && !row.message.deleted"
-                  class="mb-1 mr-1 inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                  <LockClosedIcon class="h-3 w-3" aria-hidden="true" />
-                  {{ t('board.privateMark') }}
-                </span>
-                <span v-if="row.message.pinned_until && !row.message.deleted"
-                  class="mb-1 mr-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                  <MegaphoneIcon class="h-3 w-3" aria-hidden="true" />
-                  {{ t('board.pinnedMark') }}
-                </span>
+                <!-- on a day's chat: only this schedule's people read it (the outline shows it) -->
+                <span v-if="isPrivate(row.message)" class="sr-only">{{ t('board.privateMark') }}.</span>
                 <!-- posted with a decision (cancelled, approved, left...): which one; or a day report -->
                 <span v-if="row.message.kind && !row.message.deleted"
                   :class="['mb-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold', kindStyle(row.message.kind).badge]">
@@ -112,11 +109,12 @@
                 <p v-if="row.message.deleted" class="flex items-center gap-1 italic">
                   <NoSymbolIcon class="h-3.5 w-3.5" aria-hidden="true" /> {{ t('messages.deleted') }}
                 </p>
-                <MessageText v-else :body="row.message.body" :on-color="isMine(row.message)" />
+                <MessageText v-else :body="row.message.body" :on-color="onColor(row.message)" />
                 <!-- mine, or one further down a group: the time small in the corner -->
                 <p v-if="isMine(row.message) || !row.first" class="-mb-0.5 mt-0.5 flex items-center justify-end gap-1 text-[10px] leading-none opacity-70">
                   <span v-if="row.message.edited">{{ t('messages.edited') }} ·</span>
                   <time :datetime="row.message.created_at" :title="fullDate(row.message.created_at)">{{ time(row.message.created_at) }}</time>
+                  <MegaphoneIcon v-if="row.message.pinned_until && !row.message.deleted" :class="['h-3 w-3', onColor(row.message) ? '' : 'text-amber-600 dark:text-amber-400']" :title="t('board.pinnedMark')" :aria-label="t('board.pinnedMark')" />
                   <PencilSquareIcon v-if="hasActions(row.message)" class="h-3 w-3" :title="t('messages.changeable')" :aria-label="t('messages.changeable')" />
                 </p>
               </div>
@@ -173,11 +171,20 @@
       </div>
       <!-- on a day board: who it is for, pinned, or how the day went -->
       <div v-if="boardData && !editing && mode !== 'report'" class="flex flex-wrap items-center gap-1.5">
-        <button v-if="scheduleId" type="button" @click="mode = mode === 'private' ? 'day' : 'private'" :aria-pressed="mode === 'private'"
-          :class="[chip, mode === 'private' ? 'border-slate-600 bg-slate-700 text-white dark:border-slate-300 dark:bg-slate-200 dark:text-slate-900' : 'border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800']">
-          <LockClosedIcon class="h-3.5 w-3.5" aria-hidden="true" />
-          {{ t('board.privateToggle') }}
-        </button>
+        <div v-if="scheduleId" role="radiogroup" :aria-label="t('board.audience')"
+          class="inline-flex items-center rounded-full border border-slate-300 p-0.5 text-xs font-semibold dark:border-slate-600">
+          <span class="px-1.5 text-slate-500 dark:text-slate-400" aria-hidden="true">{{ t('board.audience') }}:</span>
+          <button type="button" role="radio" :aria-checked="mode !== 'private'" @click="mode = 'day'"
+            :class="['inline-flex items-center gap-1 rounded-full px-2.5 py-0.5', mode !== 'private' ? 'bg-teal-600 text-white' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800']">
+            <UsersIcon class="h-3.5 w-3.5" aria-hidden="true" />
+            {{ t('board.toDay') }}
+          </button>
+          <button type="button" role="radio" :aria-checked="mode === 'private'" @click="mode = 'private'"
+            :class="['inline-flex items-center gap-1 rounded-full px-2.5 py-0.5', mode === 'private' ? 'bg-primary-600 text-white' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800']">
+            <CalendarIcon class="h-3.5 w-3.5" aria-hidden="true" />
+            {{ t('board.toSchedule') }}
+          </button>
+        </div>
         <button v-if="mayPinToday && mode !== 'private'" type="button" @click="pinNext = !pinNext" :aria-pressed="pinNext"
           :class="[chip, pinNext ? 'border-amber-600 bg-amber-600 text-white' : 'border-amber-300 text-amber-800 hover:bg-amber-50 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10']">
           <MegaphoneIcon class="h-3.5 w-3.5" aria-hidden="true" />
@@ -192,13 +199,43 @@
     </form>
     <p v-else class="text-xs text-slate-500">{{ t('messages.offline') }}</p>
 
+    <!-- held down (or right-clicked): what can be done with it, as a sheet -->
+    <Teleport to="body">
+      <div v-if="menuFor" class="fixed inset-0 z-[105] flex items-end justify-center p-4 sm:items-center" @keydown.esc="menuFor = null">
+        <div class="absolute inset-0 bg-slate-900/40" @click="menuFor = null"></div>
+        <div role="menu" :aria-label="t('messages.actions')"
+          class="relative w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-black/5 dark:bg-slate-800 dark:ring-white/10">
+          <p class="line-clamp-3 border-b border-slate-100 px-4 py-3 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <span class="font-semibold text-slate-800 dark:text-slate-100">{{ menuFor.user?.name ?? t('messages.unknownAuthor') }}:</span>
+            {{ plainMentions(menuFor.body ?? '') }}
+          </p>
+          <button v-if="online && mayPin(menuFor)" type="button" role="menuitem" @click="menuAction(togglePin)" :class="menuItem">
+            <MegaphoneIcon class="h-5 w-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            {{ menuFor.pinned_until ? t('pins.unpin') : t('board.pinToggle') }}
+          </button>
+          <button v-if="online && mayEdit(menuFor)" type="button" role="menuitem" @click="menuAction(edit)" :class="menuItem">
+            <PencilSquareIcon class="h-5 w-5 text-slate-500" aria-hidden="true" />
+            {{ t('messages.edit') }}
+          </button>
+          <button type="button" role="menuitem" @click="menuAction(copy)" :class="menuItem">
+            <ClipboardDocumentIcon class="h-5 w-5 text-slate-500" aria-hidden="true" />
+            {{ t('messages.copy') }}
+          </button>
+          <button v-if="online && mayDelete(menuFor)" type="button" role="menuitem" @click="menuAction(remove)" :class="[menuItem, 'text-danger-700 dark:text-danger-300']">
+            <TrashIcon class="h-5 w-5" aria-hidden="true" />
+            {{ t('messages.delete') }}
+          </button>
+        </div>
+      </div>
+    </Teleport>
+
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowUturnLeftIcon, ChatBubbleLeftEllipsisIcon, ChatBubbleLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClipboardDocumentCheckIcon, LockClosedIcon, MegaphoneIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon, UsersIcon } from '@heroicons/vue/20/solid'
+import { ArrowUturnLeftIcon, CalendarIcon, ChatBubbleLeftEllipsisIcon, ChatBubbleLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClipboardDocumentCheckIcon, ClipboardDocumentIcon, MegaphoneIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon, UsersIcon } from '@heroicons/vue/20/solid'
 import { STATUS_STYLE } from '../utils/statusStyle'
 import { t, intlLocale } from '../i18n'
 import { addDays, boardDayLabel as dayOfBoard } from '../utils/boardDays'
@@ -213,6 +250,7 @@ import UserAvatar from './common/UserAvatar.vue'
 import InactiveBadge from './common/InactiveBadge.vue'
 import MentionTextarea from './common/MentionTextarea.vue'
 import MessageText from './common/MessageText.vue'
+import { plainMentions } from '../utils/mentions'
 import PinsCard from './PinsCard.vue'
 
 /**
@@ -395,9 +433,75 @@ const kindStyle = (kind: string) => KIND_STYLE[kind] ?? STATUS_STYLE[kind] ?? { 
 
 const bubbleClass = (message: ScheduleMessage) => {
   if (message.deleted) return 'border border-dashed border-slate-300 text-slate-400 dark:border-slate-700 dark:text-slate-500'
+  // only this schedule's (on a day's chat): outlined, not filled
+  if (isPrivate(message)) {
+    return isMine(message)
+      ? 'border border-primary-500 bg-white text-primary-900 dark:border-primary-400 dark:bg-slate-900 dark:text-primary-100'
+      : 'border border-slate-300 bg-white text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100'
+  }
   return isMine(message)
     ? 'bg-primary-600 text-white'
     : 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
+}
+/** Its text on a filled colour (mine, shared): mentions shown light. */
+const onColor = (message: ScheduleMessage) => isMine(message) && !isPrivate(message) && !message.deleted
+
+// ---- held down (or right-clicked): the message's menu
+const LONG_PRESS_MS = 500
+/** A finger that moves this far is scrolling, not holding. */
+const PRESS_SLOP = 10
+const menuFor = ref<ScheduleMessage | null>(null)
+const menuItem = 'flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-700/60'
+let pressTimer: ReturnType<typeof setTimeout> | null = null
+let pressAt: { x: number; y: number } | null = null
+/** The tap that ends a long press does not also toggle the actions. */
+let pressed = false
+
+const openMenu = (message: ScheduleMessage) => {
+  if (message.deleted || isEvent(message)) return
+  selected.value = null
+  menuFor.value = message
+}
+const pressEnd = () => {
+  if (pressTimer) clearTimeout(pressTimer)
+  pressTimer = null
+  pressAt = null
+}
+const pressStart = (event: PointerEvent, message: ScheduleMessage) => {
+  // a mouse has its right click (contextmenu)
+  if (event.pointerType === 'mouse') return
+  pressEnd()
+  pressed = false
+  pressAt = { x: event.clientX, y: event.clientY }
+  pressTimer = setTimeout(() => {
+    pressed = true
+    pressEnd()
+    navigator.vibrate?.(15)
+    openMenu(message)
+  }, LONG_PRESS_MS)
+}
+const pressMove = (event: PointerEvent) => {
+  if (pressAt && Math.hypot(event.clientX - pressAt.x, event.clientY - pressAt.y) > PRESS_SLOP) pressEnd()
+}
+const onTap = (message: ScheduleMessage) => {
+  if (pressed) {
+    pressed = false
+    return
+  }
+  toggle(message)
+}
+const menuAction = (action: (message: ScheduleMessage) => unknown) => {
+  const message = menuFor.value
+  menuFor.value = null
+  if (message) action(message)
+}
+const copy = async (message: ScheduleMessage) => {
+  try {
+    await navigator.clipboard.writeText(plainMentions(message.body ?? ''))
+    toast.success(t('messages.copied'))
+  } catch {
+    toast.error(t('messages.copyFailed'))
+  }
 }
 
 const time = (value: string) => formatServerDateTime(value, { hour: '2-digit', minute: '2-digit' })
