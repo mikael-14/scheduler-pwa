@@ -55,13 +55,12 @@
           </li>
           <!-- a decision without a message: one centred line, "Mickael · Aprovou · 16:36" -->
           <li v-if="isEvent(row.message)" class="flex justify-center py-1.5">
-            <span :class="['inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px]',
-              isPrivate(row.message) ? 'border border-slate-300 bg-white text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200' : kindStyle(row.message.kind!).badge]">
+            <span :class="['inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px]', kindStyle(row.message.kind!).badge]">
               <component :is="kindStyle(row.message.kind!).icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span class="truncate">
-                <span v-if="isPrivate(row.message)" class="sr-only">{{ t('board.privateMark') }}:</span>
                 <span class="font-semibold">{{ row.message.user?.name ?? t('messages.unknownAuthor') }}</span>
                 · {{ t(`messages.kind.${row.message.kind}`) }} ·
+                <CalendarIcon v-if="isPrivate(row.message)" class="inline h-3 w-3 align-[-2px]" :title="t('board.privateMark')" :aria-label="t('board.privateMark')" />
                 <time :datetime="row.message.created_at" :title="fullDate(row.message.created_at)">{{ time(row.message.created_at) }}</time>
               </span>
             </span>
@@ -78,7 +77,7 @@
                    actions show under it (tapped again, they go). Held down (or right-clicked): a menu
                    with them and "Copy", for any message. Worked out when the thread loads: the server
                    refuses once the time is up, and the thread reloads. Only this schedule's (on a day's
-                   chat): an outlined bubble instead of a filled one. -->
+                   chat): a small calendar before its time. -->
               <div v-bind="hasActions(row.message) ? { role: 'button', tabindex: 0, 'aria-expanded': selected === keyOf(row.message) } : {}"
                 @click="onTap(row.message)" @keydown.enter.prevent="toggle(row.message)" @keydown.space.prevent="toggle(row.message)"
                 @pointerdown="pressStart($event, row.message)" @pointermove="pressMove" @pointerup="pressEnd" @pointerleave="pressEnd" @pointercancel="pressEnd"
@@ -92,14 +91,13 @@
                   <span class="font-semibold text-slate-600 dark:text-slate-300">{{ row.message.user?.name ?? t('messages.unknownAuthor') }}</span>
                   <InactiveBadge v-if="row.message.user?.inactive" />
                   <span class="flex items-center gap-1 text-[11px] opacity-70">
+                    <CalendarIcon v-if="isPrivate(row.message)" class="h-3 w-3" :title="t('board.privateMark')" :aria-label="t('board.privateMark')" />
                     <time :datetime="row.message.created_at" :title="fullDate(row.message.created_at)">{{ time(row.message.created_at) }}</time>
                     <span v-if="row.message.edited">· {{ t('messages.edited') }}</span>
                     <MegaphoneIcon v-if="row.message.pinned_until && !row.message.deleted" class="h-3 w-3 text-amber-600 dark:text-amber-400" :title="t('board.pinnedMark')" :aria-label="t('board.pinnedMark')" />
                     <PencilSquareIcon v-if="hasActions(row.message)" class="h-3 w-3" :title="t('messages.changeable')" :aria-label="t('messages.changeable')" />
                   </span>
                 </p>
-                <!-- on a day's chat: only this schedule's people read it (the outline shows it) -->
-                <span v-if="isPrivate(row.message)" class="sr-only">{{ t('board.privateMark') }}.</span>
                 <!-- posted with a decision (cancelled, approved, left...): which one; or a day report -->
                 <span v-if="row.message.kind && !row.message.deleted"
                   :class="['mb-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold', kindStyle(row.message.kind).badge]">
@@ -113,6 +111,7 @@
                 <!-- mine, or one further down a group: the time small in the corner -->
                 <p v-if="isMine(row.message) || !row.first" class="-mb-0.5 mt-0.5 flex items-center justify-end gap-1 text-[10px] leading-none opacity-70">
                   <span v-if="row.message.edited">{{ t('messages.edited') }} ·</span>
+                  <CalendarIcon v-if="isPrivate(row.message)" class="h-3 w-3" :title="t('board.privateMark')" :aria-label="t('board.privateMark')" />
                   <time :datetime="row.message.created_at" :title="fullDate(row.message.created_at)">{{ time(row.message.created_at) }}</time>
                   <MegaphoneIcon v-if="row.message.pinned_until && !row.message.deleted" :class="['h-3 w-3', onColor(row.message) ? '' : 'text-amber-600 dark:text-amber-400']" :title="t('board.pinnedMark')" :aria-label="t('board.pinnedMark')" />
                   <PencilSquareIcon v-if="hasActions(row.message)" class="h-3 w-3" :title="t('messages.changeable')" :aria-label="t('messages.changeable')" />
@@ -433,18 +432,12 @@ const kindStyle = (kind: string) => KIND_STYLE[kind] ?? STATUS_STYLE[kind] ?? { 
 
 const bubbleClass = (message: ScheduleMessage) => {
   if (message.deleted) return 'border border-dashed border-slate-300 text-slate-400 dark:border-slate-700 dark:text-slate-500'
-  // only this schedule's (on a day's chat): outlined, not filled
-  if (isPrivate(message)) {
-    return isMine(message)
-      ? 'border border-primary-500 bg-white text-primary-900 dark:border-primary-400 dark:bg-slate-900 dark:text-primary-100'
-      : 'border border-slate-300 bg-white text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100'
-  }
   return isMine(message)
     ? 'bg-primary-600 text-white'
     : 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
 }
-/** Its text on a filled colour (mine, shared): mentions shown light. */
-const onColor = (message: ScheduleMessage) => isMine(message) && !isPrivate(message) && !message.deleted
+/** Its text on a filled colour (mine): mentions and icons shown light. */
+const onColor = (message: ScheduleMessage) => isMine(message) && !message.deleted
 
 // ---- held down (or right-clicked): the message's menu
 const LONG_PRESS_MS = 500
