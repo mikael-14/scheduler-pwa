@@ -5,19 +5,20 @@
       <component :is="boardData ? ChatBubbleLeftRightIcon : ChatBubbleLeftEllipsisIcon" class="h-4 w-4" aria-hidden="true" />
       {{ boardData ? t('board.dayChat', { type: boardData.type.name, date: boardDayLabel }) : t('messages.title') }}
       <span v-if="visibleCount" class="opacity-70">· {{ visibleCount }}</span>
-      <!-- the latest few first; the earlier ones on request, a few more each time -->
-      <button v-if="!loading && !loadError && hiddenCount" type="button" @click="showEarlier"
-        class="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-primary-700 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-500/10">
-        <ChevronUpIcon class="h-3.5 w-3.5" aria-hidden="true" />
-        {{ t('messages.earlier', { count: hiddenCount }) }}
-      </button>
+      <span class="ml-auto flex items-center gap-1">
+        <!-- the latest few first; the earlier ones on request, a few more each time -->
+        <button v-if="!loading && !loadError && hiddenCount" type="button" @click="showEarlier"
+          class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-primary-700 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-500/10">
+          <ChevronUpIcon class="h-3.5 w-3.5" aria-hidden="true" />
+          {{ t('messages.earlier', { count: hiddenCount }) }}
+        </button>
+        <!-- in a schedule of a shared type: the whole day's board -->
+        <RouterLink v-if="boardData && scheduleId" :to="boardPath"
+          class="rounded-full px-2 py-0.5 font-semibold text-teal-700 underline hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-500/10">
+          {{ t('board.open') }}
+        </RouterLink>
+      </span>
     </h2>
-    <!-- a type that shares a day board: who reads what is written here -->
-    <p v-if="boardData" class="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-teal-50 px-2.5 py-1.5 text-[11px] text-teal-800 dark:bg-teal-500/10 dark:text-teal-200">
-      <UsersIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span class="min-w-0 flex-1">{{ readersLabel }}</span>
-      <RouterLink v-if="scheduleId" :to="boardPath" class="font-semibold underline">{{ t('board.open') }}</RouterLink>
-    </p>
 
     <PinsCard v-if="boardData" :pins="boardData.pins" :type-id="boardData.type.id" :type-name="boardData.type.name"
       :date="boardData.date" :today="boardData.today" :max-days="boardData.pin_max_days" :online="online" @changed="syncPin" />
@@ -236,7 +237,7 @@ import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ArrowUturnLeftIcon, CalendarIcon, ChatBubbleLeftEllipsisIcon, ChatBubbleLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClipboardDocumentCheckIcon, ClipboardDocumentIcon, MegaphoneIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon, UsersIcon } from '@heroicons/vue/20/solid'
 import { STATUS_STYLE } from '../utils/statusStyle'
-import { t, intlLocale } from '../i18n'
+import { t } from '../i18n'
 import { addDays, boardDayLabel as dayOfBoard } from '../utils/boardDays'
 import { schedulesApi, type ScheduleMessage } from '../api/schedules'
 import { boardApi, type BoardRef, type DayBoard, type MentionContext } from '../api/board'
@@ -294,16 +295,6 @@ const isDay = (message: ScheduleMessage) => message.scope === 'day'
 const boardDayLabel = computed(() => (boardData.value ? dayOfBoard(boardData.value.date) : ''))
 const previousDayLabel = computed(() => (boardData.value ? dayOfBoard(addDays(boardData.value.date, -1)) : ''))
 const boardPath = computed(() => (props.board ? `/board/${props.board.type_id}/${props.board.date}` : ''))
-
-/** "Olga, Rui e Pedro veem estas mensagens", or whoever sees the agenda when nobody is on it yet. */
-const READERS_SHOWN = 4
-const readersLabel = computed(() => {
-  const people = boardData.value?.people ?? []
-  if (!people.length) return t('board.readersNone')
-  const names = people.slice(0, READERS_SHOWN).map(p => (p.id === authStore.user?.id ? t('board.you') : p.name))
-  if (people.length > READERS_SHOWN) names.push(t('board.others', { count: people.length - READERS_SHOWN }))
-  return t('board.readers', { names: new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(names) })
-})
 
 /** Writing to the day (the default), to this schedule alone, or telling how the day went. */
 const mode = ref<'day' | 'private' | 'report'>('day')
