@@ -34,7 +34,7 @@ export interface Schedule {
   schedule_type: { id: number; name: string; color: string | null; all_day: boolean; range: boolean;
     /** its schedules on one day share a day board (see day_board) */
     shared_day_messages?: boolean } | null;
-  /** its type shares a day board: where it is (the day's shared messages and notices) */
+  /** its type shares a day board: where it is (the day's shared messages, pins and reports) */
   day_board?: { type_id: number; date: string } | null;
   user: { id: number; name: string; avatar_url?: string | null; inactive?: boolean } | null;
   schedule_users: ScheduleParticipant[];
@@ -71,9 +71,9 @@ export interface Schedule {
   slot?: { id: number; comment: string | null; capacity: number | null; people: number } | null;
   /** the calendar list only: how many messages it has (deleted ones and decision events not counted) */
   messages_count?: number;
-  /** the list only, on a shared day board: that day's board messages and the notices covering it */
+  /** the list only, on a shared day board: that day's board messages and the pins on top of it */
   day_messages_count?: number;
-  day_notices_count?: number;
+  day_pins_count?: number;
   /** set when it comes from the copy saved on the device (no connection) */
   offline?: boolean;
 }
@@ -97,8 +97,14 @@ export interface ScheduleMessage {
   /** null when deleted */
   body: string | null;
   /** the decision it was posted with: a status (approved, rejected, cancelled, not_shown,
-   *  pending), left or reopened; null (or missing, older API) for a plain message */
+   *  pending), left or reopened; on a day board, "report" (how the day went); null (or missing,
+   *  older API) for a plain message */
   kind?: string | null;
+  /** a day board's pin: the last day it is on top ("YYYY-MM-DD"); null when not pinned */
+  pinned_until?: string | null;
+  /** a pin: the signed-in user tapped "Got it", and who did */
+  seen?: boolean;
+  seen_by?: { id: number; name: string }[];
   deleted: boolean;
   /** A decision posted without a message (`body` null, `kind` set): shown as a one-line event. */
   event?: boolean;
@@ -106,7 +112,8 @@ export interface ScheduleMessage {
   created_at: string;
   edited_at: string | null;
   editable_until: string | null;
-  can: { edit: boolean; delete: boolean; delete_until?: string | null };
+  /** pin: pin, unpin or pin for more days (a day board's, its author or staff) */
+  can: { edit: boolean; delete: boolean; delete_until?: string | null; pin?: boolean };
 }
 
 /** A calendar range of schedules; `offline` when read from the device, `complete` when it covers the whole range. */

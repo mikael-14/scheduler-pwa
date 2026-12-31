@@ -14,7 +14,7 @@ export interface ScheduleType {
   range: boolean;
   /** may be booked for the whole day (no hours) */
   all_day: boolean;
-  /** its schedules on one day share a day board (messages and notices) */
+  /** its schedules on one day share a day board (messages, pins and reports) */
   shared_day_messages?: boolean;
   /** date window, ISO */
   start: string | null;

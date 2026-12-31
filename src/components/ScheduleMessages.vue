@@ -1,9 +1,10 @@
 <template>
   <section class="space-y-3" :aria-label="t('messages.title')">
-    <h2 class="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-      <ChatBubbleLeftEllipsisIcon class="h-4 w-4" aria-hidden="true" />
-      {{ t('messages.title') }}
-      <span v-if="visibleCount" class="text-slate-400">· {{ visibleCount }}</span>
+    <!-- a shared type: the day's chat, in its own colour; otherwise this schedule's messages -->
+    <h2 :class="['flex items-center gap-1.5 text-xs font-medium', boardData ? 'text-teal-700 dark:text-teal-300' : 'text-slate-500 dark:text-slate-400']">
+      <component :is="boardData ? ChatBubbleLeftRightIcon : ChatBubbleLeftEllipsisIcon" class="h-4 w-4" aria-hidden="true" />
+      {{ boardData ? t('board.dayChat', { type: boardData.type.name, date: boardDayLabel }) : t('messages.title') }}
+      <span v-if="visibleCount" class="opacity-70">· {{ visibleCount }}</span>
       <!-- the latest few first; the earlier ones on request, a few more each time -->
       <button v-if="!loading && !loadError && hiddenCount" type="button" @click="showEarlier"
         class="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-primary-700 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-500/10">
@@ -12,13 +13,30 @@
       </button>
     </h2>
     <!-- a type that shares a day board: who reads what is written here -->
-    <p v-if="boardData" class="-mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-      {{ t('board.sharedWith', { type: boardData.type.name, date: boardDayLabel }) }}
-      <RouterLink v-if="scheduleId" :to="boardPath" class="ml-1 font-medium text-primary-700 underline dark:text-primary-400">{{ t('board.open') }}</RouterLink>
+    <p v-if="boardData" class="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-teal-50 px-2.5 py-1.5 text-[11px] text-teal-800 dark:bg-teal-500/10 dark:text-teal-200">
+      <UsersIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span class="min-w-0 flex-1">{{ readersLabel }}</span>
+      <RouterLink v-if="scheduleId" :to="boardPath" class="font-semibold underline">{{ t('board.open') }}</RouterLink>
     </p>
 
-    <NoticesCard v-if="boardData" :notices="boardData.notices" :type-id="boardData.type.id" :type-name="boardData.type.name"
-      :date="boardData.date" :online="online" @changed="replaceNotice" @removed="removeNotice" @edit="editNotice" />
+    <PinsCard v-if="boardData" :pins="boardData.pins" :type-id="boardData.type.id" :type-name="boardData.type.name"
+      :date="boardData.date" :today="boardData.today" :max-days="boardData.pin_max_days" :online="online" @changed="syncPin" />
+
+    <!-- how the day before went (day reports), for the next team: folded until tapped -->
+    <section v-if="boardData?.previous_reports.length" class="rounded-xl border border-teal-200 bg-white dark:border-teal-500/30 dark:bg-slate-900">
+      <button type="button" @click="reportsOpen = !reportsOpen" :aria-expanded="reportsOpen"
+        class="flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs font-semibold text-teal-800 dark:text-teal-200">
+        <ClipboardDocumentCheckIcon class="h-4 w-4" aria-hidden="true" />
+        <span class="flex-1">{{ t('board.previousReports', { date: previousDayLabel, count: boardData.previous_reports.length }) }}</span>
+        <ChevronDownIcon :class="['h-4 w-4 transition', reportsOpen ? 'rotate-180' : '']" aria-hidden="true" />
+      </button>
+      <ul v-if="reportsOpen" class="space-y-2 border-t border-teal-100 px-3 py-2 dark:border-teal-500/20">
+        <li v-for="report in boardData.previous_reports" :key="report.id" class="text-sm text-slate-900 dark:text-slate-100">
+          <p class="text-xs font-semibold text-slate-600 dark:text-slate-300">{{ report.user?.name ?? t('messages.unknownAuthor') }} · {{ time(report.created_at) }}</p>
+          <MessageText :body="report.body" />
+        </li>
+      </ul>
+    </section>
 
     <p v-if="loading" class="text-sm text-slate-500">{{ t('messages.loading') }}</p>
     <p v-else-if="loadError" class="text-sm text-danger-700 dark:text-danger-300">
@@ -40,6 +58,7 @@
             <span :class="['inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px]', kindStyle(row.message.kind!).badge]">
               <component :is="kindStyle(row.message.kind!).icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span class="truncate">
+                <LockClosedIcon v-if="isPrivate(row.message)" class="-ml-0.5 mr-0.5 inline h-3 w-3" :aria-label="t('board.privateMark')" />
                 <span class="font-semibold">{{ row.message.user?.name ?? t('messages.unknownAuthor') }}</span>
                 · {{ t(`messages.kind.${row.message.kind}`) }} ·
                 <time :datetime="row.message.created_at" :title="fullDate(row.message.created_at)">{{ time(row.message.created_at) }}</time>
@@ -73,7 +92,18 @@
                     <PencilSquareIcon v-if="hasActions(row.message)" class="h-3 w-3" :title="t('messages.changeable')" :aria-label="t('messages.changeable')" />
                   </span>
                 </p>
-                <!-- posted with a decision (cancelled, approved, left...): which one -->
+                <!-- on a day board: what only this schedule's people read, and pins -->
+                <span v-if="isPrivate(row.message) && !row.message.deleted"
+                  class="mb-1 mr-1 inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                  <LockClosedIcon class="h-3 w-3" aria-hidden="true" />
+                  {{ t('board.privateMark') }}
+                </span>
+                <span v-if="row.message.pinned_until && !row.message.deleted"
+                  class="mb-1 mr-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                  <MegaphoneIcon class="h-3 w-3" aria-hidden="true" />
+                  {{ t('board.pinnedMark') }}
+                </span>
+                <!-- posted with a decision (cancelled, approved, left...): which one; or a day report -->
                 <span v-if="row.message.kind && !row.message.deleted"
                   :class="['mb-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold', kindStyle(row.message.kind).badge]">
                   <component :is="kindStyle(row.message.kind).icon" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -96,6 +126,11 @@
                   <PencilSquareIcon class="h-3.5 w-3.5" aria-hidden="true" />
                   {{ t('messages.edit') }}
                 </button>
+                <button v-if="mayPin(row.message)" type="button" @click="togglePin(row.message)"
+                  class="inline-flex items-center gap-1 rounded-full border border-amber-300 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-50 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10">
+                  <MegaphoneIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                  {{ row.message.pinned_until ? t('pins.unpin') : t('pins.pin') }}
+                </button>
                 <button v-if="mayDelete(row.message)" type="button" @click="remove(row.message)"
                   class="inline-flex items-center gap-1 rounded-full border border-danger-200 px-2.5 py-1 text-xs font-medium text-danger-700 hover:bg-danger-50 dark:border-danger-500/40 dark:text-danger-300 dark:hover:bg-danger-500/10">
                   <TrashIcon class="h-3.5 w-3.5" aria-hidden="true" />
@@ -115,6 +150,12 @@
         <span class="flex-1">{{ t('messages.editing') }}</span>
         <button type="button" @click="stopEditing" class="font-medium underline">{{ t('approvals.cancel') }}</button>
       </p>
+      <!-- telling how the day went: everyone who reads the board is told -->
+      <p v-else-if="mode === 'report'" class="flex items-center gap-2 rounded-lg bg-teal-50 px-3 py-1.5 text-xs text-teal-800 dark:bg-teal-500/10 dark:text-teal-200">
+        <ClipboardDocumentCheckIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span class="flex-1">{{ t('board.writingReport') }}</span>
+        <button type="button" @click="mode = 'day'" class="font-medium underline">{{ t('approvals.cancel') }}</button>
+      </p>
       <div class="flex items-end gap-2">
         <label class="sr-only" :for="inputId">{{ placeholder }}</label>
         <!-- one line, growing with what is typed (up to about five); "@" mentions someone -->
@@ -124,34 +165,45 @@
           @submit="send" />
         <button type="submit" :disabled="!draft.trim() || sending" :aria-label="editing ? t('messages.save') : t('messages.send')"
           :title="editing ? t('messages.save') : t('messages.send')"
-          class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-sm hover:bg-primary-500 disabled:opacity-50">
+          :class="['inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm disabled:opacity-50',
+            boardData && mode !== 'private' ? 'bg-teal-600 hover:bg-teal-500' : 'bg-primary-600 hover:bg-primary-500']">
           <CheckIcon v-if="editing" class="h-5 w-5" />
           <PaperAirplaneIcon v-else class="h-5 w-5" />
         </button>
       </div>
-      <!-- a notice lasts and reaches whoever goes on that day, also people who join later -->
-      <button v-if="boardData" type="button" @click="newNotice"
-        class="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10">
-        <MegaphoneIcon class="h-4 w-4" aria-hidden="true" />
-        {{ t('notices.leaveButton') }}
-      </button>
+      <!-- on a day board: who it is for, pinned, or how the day went -->
+      <div v-if="boardData && !editing && mode !== 'report'" class="flex flex-wrap items-center gap-1.5">
+        <button v-if="scheduleId" type="button" @click="mode = mode === 'private' ? 'day' : 'private'" :aria-pressed="mode === 'private'"
+          :class="[chip, mode === 'private' ? 'border-slate-600 bg-slate-700 text-white dark:border-slate-300 dark:bg-slate-200 dark:text-slate-900' : 'border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800']">
+          <LockClosedIcon class="h-3.5 w-3.5" aria-hidden="true" />
+          {{ t('board.privateToggle') }}
+        </button>
+        <button v-if="mayPinToday && mode !== 'private'" type="button" @click="pinNext = !pinNext" :aria-pressed="pinNext"
+          :class="[chip, pinNext ? 'border-amber-600 bg-amber-600 text-white' : 'border-amber-300 text-amber-800 hover:bg-amber-50 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10']">
+          <MegaphoneIcon class="h-3.5 w-3.5" aria-hidden="true" />
+          {{ t('board.pinToggle') }}
+        </button>
+        <button v-if="boardData.can.report" type="button" @click="startReport"
+          :class="[chip, 'border-teal-300 text-teal-800 hover:bg-teal-50 dark:border-teal-500/40 dark:text-teal-200 dark:hover:bg-teal-500/10']">
+          <ClipboardDocumentCheckIcon class="h-3.5 w-3.5" aria-hidden="true" />
+          {{ t('board.reportButton') }}
+        </button>
+      </div>
     </form>
     <p v-else class="text-xs text-slate-500">{{ t('messages.offline') }}</p>
 
-    <NoticeDialog v-if="boardData" :open="noticeDialog.open" :notice="noticeDialog.notice" :type-id="boardData.type.id"
-      :type-name="boardData.type.name" :default-date="noticeDefaultDate" :today="boardData.today"
-      :max-days="boardData.notice_max_days" @close="noticeDialog.open = false" @saved="noticeSaved" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch, type Component } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowUturnLeftIcon, ChatBubbleLeftEllipsisIcon, CheckIcon, ChevronUpIcon, MegaphoneIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon } from '@heroicons/vue/20/solid'
+import { ArrowUturnLeftIcon, ChatBubbleLeftEllipsisIcon, ChatBubbleLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClipboardDocumentCheckIcon, LockClosedIcon, MegaphoneIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon, UsersIcon } from '@heroicons/vue/20/solid'
 import { STATUS_STYLE } from '../utils/statusStyle'
 import { t, intlLocale } from '../i18n'
+import { addDays, boardDayLabel as dayOfBoard } from '../utils/boardDays'
 import { schedulesApi, type ScheduleMessage } from '../api/schedules'
-import { boardApi, type BoardRef, type DayBoard, type DayNotice, type MentionContext } from '../api/board'
+import { boardApi, type BoardRef, type DayBoard, type MentionContext } from '../api/board'
 import { apiErrorMessage, isNetworkError } from '../utils/apiError'
 import { formatServerDateTime, serverDay } from '../utils/datetime'
 import { useAuthStore } from '../stores/auth'
@@ -161,18 +213,20 @@ import UserAvatar from './common/UserAvatar.vue'
 import InactiveBadge from './common/InactiveBadge.vue'
 import MentionTextarea from './common/MentionTextarea.vue'
 import MessageText from './common/MessageText.vue'
-import NoticesCard from './NoticesCard.vue'
-import NoticeDialog from './NoticeDialog.vue'
+import PinsCard from './PinsCard.vue'
 
 /**
  * A schedule's message thread: updates, information... Anyone who can see the schedule reads and
  * writes. Authors edit or delete their own for a short while (`editable_until`); staff delete
  * any. A deleted one keeps its place, shown as deleted. "@" mentions someone.
  *
- * A schedule whose type shares a day board (`board`, the shelter): one thread with the day's
- * shared messages and this schedule's own events (joined, approved...), what is written goes to
- * everyone on that day, and the day's notices show on top. Without `scheduleId`: the board alone
- * (the day board page).
+ * A schedule whose type shares a day board (`board`, the shelter): the day's chat. One thread with
+ * the day's shared messages and this schedule's own ones (its events and decisions, and what was
+ * written for it alone, marked with a lock). What is written goes to everyone on that day, unless
+ * "only this schedule" is on; it may be pinned (on top, sent to whoever is confirmed for the day)
+ * or, once one's schedule has started, tell how the day went (a report, for everyone). The pins
+ * and the day before's reports show on top. Without `scheduleId`: the board alone (the day board
+ * page).
  */
 const props = defineProps<{ scheduleId?: number | null; board?: BoardRef | null; online: boolean }>()
 
@@ -192,7 +246,7 @@ const input = ref<InstanceType<typeof MentionTextarea> | null>(null)
 const scroller = ref<HTMLElement | null>(null)
 const inputId = `message-box-${Math.random().toString(36).slice(2, 8)}`
 
-/** The day board (notices, its type and day), when there is one. */
+/** The day board (pins, reports, who is on it, its type and day), when there is one. */
 const boardData = ref<DayBoard | null>(null)
 
 /** Messages of both threads: told apart by scope, as their ids may meet. */
@@ -200,12 +254,43 @@ const keyOf = (message: ScheduleMessage) => `${message.scope ?? 'schedule'}-${me
 const byTime = (a: ScheduleMessage, b: ScheduleMessage) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id
 const isDay = (message: ScheduleMessage) => message.scope === 'day'
 
-const dayFormat = () => new Intl.DateTimeFormat(intlLocale(), { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
-const boardDayLabel = computed(() => (boardData.value ? dayFormat().format(new Date(`${boardData.value.date}T00:00:00Z`)) : ''))
+const boardDayLabel = computed(() => (boardData.value ? dayOfBoard(boardData.value.date) : ''))
+const previousDayLabel = computed(() => (boardData.value ? dayOfBoard(addDays(boardData.value.date, -1)) : ''))
 const boardPath = computed(() => (props.board ? `/board/${props.board.type_id}/${props.board.date}` : ''))
-const placeholder = computed(() => (boardData.value
-  ? t('board.placeholder', { type: boardData.value.type.name, date: boardDayLabel.value })
-  : t('messages.placeholder')))
+
+/** "Olga, Rui e Pedro veem estas mensagens", or whoever sees the agenda when nobody is on it yet. */
+const READERS_SHOWN = 4
+const readersLabel = computed(() => {
+  const people = boardData.value?.people ?? []
+  if (!people.length) return t('board.readersNone')
+  const names = people.slice(0, READERS_SHOWN).map(p => (p.id === authStore.user?.id ? t('board.you') : p.name))
+  if (people.length > READERS_SHOWN) names.push(t('board.others', { count: people.length - READERS_SHOWN }))
+  return t('board.readers', { names: new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(names) })
+})
+
+/** Writing to the day (the default), to this schedule alone, or telling how the day went. */
+const mode = ref<'day' | 'private' | 'report'>('day')
+/** The next message goes pinned on top of the day. */
+const pinNext = ref(false)
+/** A pin is for the people still going: the board's day is today or later. */
+const mayPinToday = computed(() => !!boardData.value && boardData.value.date >= boardData.value.today)
+const chip = 'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold'
+const startReport = () => {
+  mode.value = 'report'
+  pinNext.value = false
+  input.value?.focus()
+}
+watch(mode, (value) => {
+  if (value !== 'day') pinNext.value = false
+})
+
+const placeholder = computed(() => {
+  const board = boardData.value
+  if (!board) return t('messages.placeholder')
+  if (mode.value === 'report') return t('board.placeholderReport')
+  if (mode.value === 'private') return t('board.placeholderPrivate')
+  return t('board.placeholder', { type: board.type.name, date: boardDayLabel.value })
+})
 const mentionContext = computed<MentionContext | null>(() => {
   if (props.board) return { typeId: props.board.type_id, date: props.board.date }
   return props.scheduleId ? { scheduleId: props.scheduleId } : null
@@ -276,6 +361,8 @@ const isEvent = (message: ScheduleMessage) => !message.deleted && (message.event
 // what people wrote: events are not counted
 const visibleCount = computed(() => messages.value.filter(m => !m.deleted && !isEvent(m)).length)
 const isMine = (message: ScheduleMessage) => !!message.user && message.user.id === authStore.user?.id
+/** On a day's chat: a message only this schedule's people read (its own thread). */
+const isPrivate = (message: ScheduleMessage) => !!boardData.value && (message.scope ?? 'schedule') === 'schedule'
 const before = (until: string | null | undefined) => !!until && now.value < new Date(until).getTime()
 
 const mayEdit = (message: ScheduleMessage) => message.can.edit && before(message.editable_until)
@@ -285,7 +372,10 @@ const mayDelete = (message: ScheduleMessage) => message.can.delete
 
 // the message whose actions are showing (one at a time)
 const selected = ref<string | null>(null)
-const hasActions = (message: ScheduleMessage) => props.online && !message.deleted && (mayEdit(message) || mayDelete(message))
+/** Pin it on top of its day (still to come), or unpin it: a day message, not a report; its author or staff. */
+const mayPin = (message: ScheduleMessage) => isDay(message) && !!message.can.pin && message.kind !== 'report' && !message.deleted
+  && (!!message.pinned_until || (!!message.date && !!boardData.value && message.date >= boardData.value.today))
+const hasActions = (message: ScheduleMessage) => props.online && !message.deleted && (mayEdit(message) || mayDelete(message) || mayPin(message))
 const toggle = (message: ScheduleMessage) => {
   if (!hasActions(message)) return
   // selecting text in it is not a tap
@@ -298,6 +388,8 @@ const KIND_STYLE: Record<string, { icon: Component; badge: string }> = {
   joined: { icon: UserPlusIcon, badge: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100' },
   left: { icon: UserMinusIcon, badge: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100' },
   reopened: { icon: ArrowUturnLeftIcon, badge: 'bg-primary-100 text-primary-800 dark:bg-primary-500/15 dark:text-primary-300' },
+  // how the day went (a day report)
+  report: { icon: ClipboardDocumentCheckIcon, badge: 'bg-teal-100 text-teal-800 dark:bg-teal-500/15 dark:text-teal-200' },
 }
 const kindStyle = (kind: string) => KIND_STYLE[kind] ?? STATUS_STYLE[kind] ?? { icon: ChatBubbleLeftEllipsisIcon, badge: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100' }
 
@@ -315,7 +407,7 @@ const replace = (updated: ScheduleMessage) => {
   messages.value = messages.value.map(m => (keyOf(m) === keyOf(updated) ? updated : m))
 }
 
-/** Both threads, merged by time; the board's notices. */
+/** Both threads, merged by time; the board (its pins and reports). */
 const fetchAll = async (): Promise<ScheduleMessage[]> => {
   const [own, board] = await Promise.all([
     props.scheduleId ? schedulesApi.fetchMessages(props.scheduleId) : Promise.resolve([]),
@@ -366,10 +458,14 @@ const send = async () => {
       toast.success(t('messages.updated'))
       stopEditing()
     } else {
-      const posted = props.board
-        ? await boardApi.postMessage(props.board.type_id, props.board.date, body)
-        : await schedulesApi.postMessage(props.scheduleId!, body)
+      const toDay = !!props.board && (mode.value !== 'private' || !props.scheduleId)
+      const posted = toDay
+        ? await boardApi.postMessage(props.board!.type_id, props.board!.date, body, { pinned: pinNext.value, report: mode.value === 'report' })
+        : { ...(await schedulesApi.postMessage(props.scheduleId!, body)), scope: 'schedule' as const }
       messages.value = [...messages.value, posted]
+      if (posted.pinned_until) syncPin(posted)
+      mode.value = 'day'
+      pinNext.value = false
       shown.value++ // the new one is added, none of the shown ones goes
       draft.value = ''
       input.value?.reset()
@@ -438,51 +534,38 @@ const refresh = async () => {
 }
 defineExpose({ refresh })
 
-// ---------------------------------------------------------------- notices
+// ---------------------------------------------------------------- pins
 
-const noticeDialog = reactive<{ open: boolean; notice: DayNotice | null }>({ open: false, notice: null })
+// the day before's reports: folded at first
+const reportsOpen = ref(false)
 
-const addDay = (day: string) => {
-  const next = new Date(`${day}T00:00:00Z`)
-  next.setUTCDate(next.getUTCDate() + 1)
-  return next.toISOString().slice(0, 10)
-}
-/** Left from a schedule, a notice is most likely for the next shift: the next day. On the board page, that day. */
-const noticeDefaultDate = computed(() => {
-  const board = boardData.value
-  if (!board) return ''
-  return props.scheduleId ? addDay(board.date) : board.date
-})
-
-const newNotice = () => {
-  noticeDialog.notice = null
-  noticeDialog.open = true
-}
-const editNotice = (notice: DayNotice) => {
-  noticeDialog.notice = notice
-  noticeDialog.open = true
-}
-
-/** Its days include this board's: shown (or kept) here; otherwise it went to other days. */
-const covers = (notice: DayNotice) => !!boardData.value && notice.date <= boardData.value.date && notice.until_date >= boardData.value.date
-const replaceNotice = (notice: DayNotice) => {
+/** A pin changed (read, pinned for other days, unpinned): on top here while it covers this day; in the thread, as it is now. */
+const syncPin = (pin: ScheduleMessage) => {
   const board = boardData.value
   if (!board) return
-  const others = board.notices.filter(n => n.id !== notice.id)
-  board.notices = covers(notice) ? [...others, notice].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id) : others
+  const covers = !!pin.pinned_until && !!pin.date && pin.date <= board.date && pin.pinned_until >= board.date
+  const others = board.pins.filter(p => p.id !== pin.id)
+  board.pins = covers ? [...others, pin].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.id - b.id) : others
+  if (messages.value.some(m => keyOf(m) === keyOf(pin))) replace(pin)
 }
-const removeNotice = (id: number) => {
-  if (boardData.value) boardData.value.notices = boardData.value.notices.filter(n => n.id !== id)
-}
-const noticeSaved = (notice: DayNotice) => {
-  noticeDialog.open = false
-  replaceNotice(notice)
-  if (!covers(notice)) toast.info(t('notices.forOtherDay'))
+
+/** From a message's actions: pinned on its own day, or unpinned. */
+const togglePin = async (message: ScheduleMessage) => {
+  selected.value = null
+  try {
+    const updated = await boardApi.pin(message.schedule_type_id!, message.date!, message.id, message.pinned_until ? null : message.date!)
+    syncPin(updated)
+    toast.success(updated.pinned_until ? t('pins.pinned') : t('pins.unpinned'))
+  } catch (e) {
+    toast.error(apiErrorMessage(e, t('pins.saveFailed')))
+  }
 }
 
 onMounted(load)
 watch(() => [props.scheduleId, props.board?.type_id, props.board?.date], () => {
   stopEditing()
+  mode.value = 'day'
+  reportsOpen.value = false
   load()
 })
 </script>

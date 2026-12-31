@@ -11,9 +11,9 @@
           day.date === today ? 'bg-primary-600 text-white' : 'text-slate-900 dark:text-white']">{{ day.number }}</span>
         <span :class="['text-xs font-bold uppercase tracking-widest',
           day.date === today ? 'text-primary-600 dark:text-primary-400' : 'text-slate-500 dark:text-slate-400']">{{ day.weekday }}</span>
-        <!-- notices left for that day (day boards): tap the day, then its board link -->
-        <span v-if="notices?.[day.date]" :title="t('board.noticesCount', { count: notices[day.date] })"
-          :aria-label="t('board.noticesCount', { count: notices[day.date] })"
+        <!-- pins on top of that day (day boards) -->
+        <span v-if="notices?.[day.date]" :title="t('board.pinsCount', { count: notices[day.date] })"
+          :aria-label="t('board.pinsCount', { count: notices[day.date] })"
           class="ml-auto inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-px text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
           <MegaphoneIcon class="h-3 w-3" aria-hidden="true" />{{ notices[day.date] }}
         </span>
@@ -41,7 +41,7 @@ const props = defineProps<{
   selected: string | null
   /** Today in the calendar's timezone, "YYYY-MM-DD". */
   today: string
-  /** date → how many notices it has (day boards) */
+  /** date → how many pins are on top of it (day boards) */
   notices?: Record<string, number>
 }>()
 

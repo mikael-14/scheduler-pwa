@@ -3,7 +3,9 @@ import type { ScheduleMessage } from './schedules';
 
 /**
  * The day board of a type that shares one (the shelter): the schedules of one day are one
- * shift, so their people share the day's messages and notices. See the API's DayBoard.
+ * shift, so their people share the day's chat. A message may be pinned (on top of its day, and of
+ * the following ones until `pinned_until`; sent to whoever is confirmed for them) or a day report
+ * (`kind` "report": how the day went, for everyone). See the API's DayBoard.
  */
 
 /** Where a board is: its type and day ("YYYY-MM-DD"). */
@@ -12,31 +14,22 @@ export interface BoardRef {
   date: string;
 }
 
-/** A notice for the people going from `date` to `until_date` (the same day for a one-day notice). */
-export interface DayNotice {
-  id: number;
-  schedule_type_id: number;
-  date: string;
-  until_date: string;
-  user: { id: number; name: string; avatar_url?: string | null; inactive?: boolean } | null;
-  body: string;
-  edited: boolean;
-  created_at: string;
-  /** the signed-in user tapped "Got it" */
-  seen: boolean;
-  seen_by: { id: number; name: string }[];
-  can: { edit: boolean; delete: boolean };
-}
-
 export interface DayBoard {
   type: { id: number; name: string; color: string | null };
   date: string;
-  /** today on the server: a notice starts today at the earliest */
+  /** today on the server: a pin stays at least until today */
   today: string;
-  notice_max_days: number;
-  notices: DayNotice[];
-  /** shaped like a schedule's messages, with scope "day" */
+  /** longest a message stays pinned, in days, its own day counted */
+  pin_max_days: number;
+  /** who is on that day (pending or approved schedules): who reads it, besides the shared agenda */
+  people: { id: number; name: string }[];
+  /** the pins on top of that day, also from earlier days pinned until this one */
+  pins: ScheduleMessage[];
+  /** that day's messages (scope "day"), its own pins and reports among them */
   messages: ScheduleMessage[];
+  /** the reports of the day before */
+  previous_reports: ScheduleMessage[];
+  can: { report: boolean };
 }
 
 /** Someone the @ picker offers; `token` goes in the text. */
@@ -52,10 +45,10 @@ export interface Mentionable {
 /** Where a message is being written, for the @ picker. */
 export type MentionContext = { scheduleId: number } | { typeId: number; date: string };
 
-/** The agenda: the types that share a board, and the days that have notices. */
+/** The agenda: the types that share a board, and the days that have pins. */
 export interface BoardDays {
   types: { id: number; name: string; color: string | null }[];
-  notices: { type_id: number; date: string; count: number }[];
+  pins: { type_id: number; date: string; count: number }[];
   today?: string;
 }
 
@@ -67,9 +60,12 @@ export const boardApi = {
     return response.data.data;
   },
 
-  /** Everyone on that day's schedules is told (not the author). */
-  async postMessage(typeId: number, date: string, body: string, panel = 'admin'): Promise<ScheduleMessage> {
-    const response = await axiosInstance.post(`${base(typeId, panel)}/${date}/messages`, { body });
+  /**
+   * Everyone on that day's schedules is told (not the author). `pinned`: on top of that day and
+   * sent to whoever is confirmed for it. `report`: how the day went, for everyone.
+   */
+  async postMessage(typeId: number, date: string, body: string, options: { pinned?: boolean; report?: boolean } = {}, panel = 'admin'): Promise<ScheduleMessage> {
+    const response = await axiosInstance.post(`${base(typeId, panel)}/${date}/messages`, { body, ...options });
     return response.data.data;
   },
 
@@ -83,24 +79,15 @@ export const boardApi = {
     return response.data.data;
   },
 
-  /** `until_date` null: a one-day notice. */
-  async postNotice(typeId: number, input: { date: string; until_date: string | null; body: string }, panel = 'admin'): Promise<DayNotice> {
-    const response = await axiosInstance.post(`${base(typeId, panel)}/notices`, input);
+  /** On top until that day ("YYYY-MM-DD"), or unpinned (null). `date` is the message's day. */
+  async pin(typeId: number, date: string, messageId: number, until: string | null, panel = 'admin'): Promise<ScheduleMessage> {
+    const response = await axiosInstance.post(`${base(typeId, panel)}/${date}/messages/${messageId}/pin`, { pinned_until: until });
     return response.data.data;
   },
 
-  async updateNotice(typeId: number, noticeId: number, input: { date: string; until_date: string | null; body: string }, panel = 'admin'): Promise<DayNotice> {
-    const response = await axiosInstance.patch(`${base(typeId, panel)}/notices/${noticeId}`, input);
-    return response.data.data;
-  },
-
-  async deleteNotice(typeId: number, noticeId: number, panel = 'admin'): Promise<void> {
-    await axiosInstance.delete(`${base(typeId, panel)}/notices/${noticeId}`);
-  },
-
-  /** "Got it". */
-  async seenNotice(typeId: number, noticeId: number, panel = 'admin'): Promise<DayNotice> {
-    const response = await axiosInstance.post(`${base(typeId, panel)}/notices/${noticeId}/seen`);
+  /** "Got it", from a board (`boardDate`) the pin is on top of. */
+  async seen(typeId: number, boardDate: string, messageId: number, panel = 'admin'): Promise<ScheduleMessage> {
+    const response = await axiosInstance.post(`${base(typeId, panel)}/${boardDate}/messages/${messageId}/seen`);
     return response.data.data;
   },
 
@@ -114,6 +101,6 @@ export const boardApi = {
 
   async days(from: string, to: string, panel = 'admin'): Promise<BoardDays> {
     const response = await axiosInstance.get(`/${panel}/schedules/board-days`, { params: { from, to } });
-    return response.data.data ?? { types: [], notices: [] };
+    return response.data.data ?? { types: [], pins: [] };
   },
 };

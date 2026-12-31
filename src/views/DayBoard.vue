@@ -39,7 +39,7 @@ import { useConnectionStore } from '../stores/connection'
 import ScheduleMessages from '../components/ScheduleMessages.vue'
 
 /**
- * A type's day board (/board/:typeId/:date): the notices and the messages shared by everyone on
+ * A type's day board (/board/:typeId/:date): the pins and the messages shared by everyone on
  * its schedules that day. Opened from a notification, a schedule or the agenda.
  */
 const route = useRoute()

@@ -140,7 +140,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useIntersectionObserver } from '@vueuse/core'
 import {
-  BellIcon, CalendarDaysIcon, ChatBubbleLeftEllipsisIcon, CheckBadgeIcon, CheckCircleIcon, ClockIcon, EnvelopeIcon, EnvelopeOpenIcon, ExclamationCircleIcon, ExclamationTriangleIcon, MegaphoneIcon, PencilSquareIcon, UserCircleIcon, UserGroupIcon, UserMinusIcon, UserPlusIcon, XMarkIcon,
+  AtSymbolIcon, BellIcon, CalendarDaysIcon, ChatBubbleLeftEllipsisIcon, ChatBubbleLeftRightIcon, CheckBadgeIcon, ClipboardDocumentCheckIcon, CheckCircleIcon, ClockIcon, EnvelopeIcon, EnvelopeOpenIcon, ExclamationCircleIcon, ExclamationTriangleIcon, MegaphoneIcon, PencilSquareIcon, UserCircleIcon, UserGroupIcon, UserMinusIcon, UserPlusIcon, XMarkIcon,
 } from '@heroicons/vue/24/outline'
 import { CheckIcon, ChevronRightIcon } from '@heroicons/vue/20/solid'
 import { t, intlLocale } from '../i18n'
@@ -193,6 +193,10 @@ const ICONS: Record<string, unknown> = {
   booked_for_you: CalendarDaysIcon,
   schedule_updated: PencilSquareIcon,
   schedule_message: ChatBubbleLeftEllipsisIcon,
+  day_message: ChatBubbleLeftRightIcon,
+  day_pin: MegaphoneIcon,
+  day_report: ClipboardDocumentCheckIcon,
+  mention: AtSymbolIcon,
   coverage: ExclamationTriangleIcon,
   activity: UserGroupIcon,
   announcement: MegaphoneIcon,
