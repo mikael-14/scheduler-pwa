@@ -1,9 +1,17 @@
 <template>
   <div class="mx-auto max-w-2xl space-y-4">
-    <button type="button" @click="goBack"
-      class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
-      <ChevronLeftIcon class="h-4 w-4" /> {{ t('schedule.back') }}
-    </button>
+    <div class="flex items-center justify-between gap-3">
+      <button type="button" @click="goBack"
+        class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+        <ChevronLeftIcon class="h-4 w-4" /> {{ t('schedule.back') }}
+      </button>
+      <!-- a type that shares a day board: that day's whole board -->
+      <RouterLink v-if="schedule?.day_board" :to="`/board/${schedule.day_board.type_id}/${schedule.day_board.date}`"
+        class="inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:text-teal-900 dark:text-teal-300 dark:hover:text-teal-100">
+        <ChatBubbleLeftRightIcon class="h-4 w-4" aria-hidden="true" />
+        {{ t('board.open') }}
+      </RouterLink>
+    </div>
 
     <p v-if="loading" class="text-sm text-slate-500">{{ t('schedule.loading') }}</p>
     <p v-else-if="error" class="page-card border-danger-200 bg-danger-50 p-4 text-sm text-danger-700 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-300">
@@ -220,8 +228,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ArrowUturnLeftIcon, CheckCircleIcon, ChevronDownIcon, ChevronLeftIcon, ClockIcon, ExclamationTriangleIcon, EyeSlashIcon, MinusCircleIcon, PencilSquareIcon, UserMinusIcon, UserPlusIcon, XCircleIcon, XMarkIcon } from '@heroicons/vue/20/solid'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { ArrowUturnLeftIcon, ChatBubbleLeftRightIcon, CheckCircleIcon, ChevronDownIcon, ChevronLeftIcon, ClockIcon, ExclamationTriangleIcon, EyeSlashIcon, MinusCircleIcon, PencilSquareIcon, UserMinusIcon, UserPlusIcon, XCircleIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 import { slotPeople } from '../utils/slots'
 import { ACTION_BUTTON } from '../utils/statusStyle'
 import { t } from '../i18n'

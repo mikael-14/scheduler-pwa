@@ -1,23 +1,20 @@
 <template>
   <section class="space-y-3" :aria-label="t('messages.title')">
-    <!-- a shared type: the day's chat, in its own colour; otherwise this schedule's messages -->
-    <h2 :class="['flex items-center gap-1.5 text-xs font-medium', boardData ? 'text-teal-700 dark:text-teal-300' : 'text-slate-500 dark:text-slate-400']">
-      <component :is="boardData ? ChatBubbleLeftRightIcon : ChatBubbleLeftEllipsisIcon" class="h-4 w-4" aria-hidden="true" />
-      {{ boardData ? t('board.dayChat', { type: boardData.type.name, date: boardDayLabel }) : t('messages.title') }}
-      <span v-if="visibleCount" class="opacity-70">· {{ visibleCount }}</span>
-      <span class="ml-auto flex items-center gap-1">
-        <!-- the latest few first; the earlier ones on request, a few more each time -->
-        <button v-if="!loading && !loadError && hiddenCount" type="button" @click="showEarlier"
-          class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-primary-700 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-500/10">
-          <ChevronUpIcon class="h-3.5 w-3.5" aria-hidden="true" />
-          {{ t('messages.earlier', { count: hiddenCount }) }}
-        </button>
-        <!-- in a schedule of a shared type: the whole day's board -->
-        <RouterLink v-if="boardData && scheduleId" :to="boardPath"
-          class="rounded-full px-2 py-0.5 font-semibold text-teal-700 underline hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-500/10">
-          {{ t('board.open') }}
-        </RouterLink>
-      </span>
+    <!-- this schedule's messages: a title; a shared type's day board needs none (the page says
+         it, and its link is at the top of the schedule), only "earlier messages" when there are -->
+    <h2 v-if="!boardData || showEarlierButton" class="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+      <template v-if="!boardData">
+        <ChatBubbleLeftEllipsisIcon class="h-4 w-4" aria-hidden="true" />
+        {{ t('messages.title') }}
+        <span v-if="visibleCount" class="opacity-70">· {{ visibleCount }}</span>
+      </template>
+      <span v-else class="sr-only">{{ t('board.dayChat', { type: boardData.type.name, date: boardDayLabel }) }}</span>
+      <!-- the latest few first; the earlier ones on request, a few more each time -->
+      <button v-if="showEarlierButton" type="button" @click="showEarlier"
+        class="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-primary-700 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-500/10">
+        <ChevronUpIcon class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ t('messages.earlier', { count: hiddenCount }) }}
+      </button>
     </h2>
 
     <PinsCard v-if="boardData" :pins="boardData.pins" :type-id="boardData.type.id" :type-name="boardData.type.name"
@@ -234,8 +231,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
-import { RouterLink } from 'vue-router'
-import { ArrowUturnLeftIcon, CalendarIcon, ChatBubbleLeftEllipsisIcon, ChatBubbleLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClipboardDocumentCheckIcon, ClipboardDocumentIcon, MegaphoneIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon, UsersIcon } from '@heroicons/vue/20/solid'
+import { ArrowUturnLeftIcon, CalendarIcon, ChatBubbleLeftEllipsisIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClipboardDocumentCheckIcon, ClipboardDocumentIcon, MegaphoneIcon, NoSymbolIcon, PaperAirplaneIcon, PencilSquareIcon, TrashIcon, UserMinusIcon, UserPlusIcon, UsersIcon } from '@heroicons/vue/20/solid'
 import { STATUS_STYLE } from '../utils/statusStyle'
 import { t } from '../i18n'
 import { addDays, boardDayLabel as dayOfBoard } from '../utils/boardDays'
@@ -294,7 +290,6 @@ const isDay = (message: ScheduleMessage) => message.scope === 'day'
 
 const boardDayLabel = computed(() => (boardData.value ? dayOfBoard(boardData.value.date) : ''))
 const previousDayLabel = computed(() => (boardData.value ? dayOfBoard(addDays(boardData.value.date, -1)) : ''))
-const boardPath = computed(() => (props.board ? `/board/${props.board.type_id}/${props.board.date}` : ''))
 
 /** Writing to the day (the default), to this schedule alone, or telling how the day went. */
 const mode = ref<'day' | 'private' | 'report'>('day')
@@ -388,6 +383,7 @@ const now = ref(Date.now())
 const isEvent = (message: ScheduleMessage) => !message.deleted && (message.event ?? (message.body === null && !!message.kind))
 // what people wrote: events are not counted
 const visibleCount = computed(() => messages.value.filter(m => !m.deleted && !isEvent(m)).length)
+const showEarlierButton = computed(() => !loading.value && !loadError.value && hiddenCount.value > 0)
 const isMine = (message: ScheduleMessage) => !!message.user && message.user.id === authStore.user?.id
 /** On a day's chat: a message only this schedule's people read (its own thread). */
 const isPrivate = (message: ScheduleMessage) => !!boardData.value && (message.scope ?? 'schedule') === 'schedule'
